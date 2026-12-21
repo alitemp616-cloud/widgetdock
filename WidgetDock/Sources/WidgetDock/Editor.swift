@@ -219,18 +219,31 @@ struct WeatherEditor: View {
 struct HabitEditor: View {
     let id: UUID
     @State private var url = ""
+    @State private var key = ""
     private var invalid: Bool { !url.isEmpty && HabitModel.allowed(url) == nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             EditorSection(title: "Habit") { ThemedField(placeholder: "e.g. Gym, Read, Code", text: binding(id, "name")) }
-            EditorSection(title: "Website sync (optional)",
-                    hint: invalid ? "Needs an https:// address." : "Press Return to apply. Your site returns JSON like [\"2026-12-20\", \"2026-12-21\"] or {\"done\": [...]}. Days from the site are added to the ones you tap here. Read-only: ticks you make here are not sent back.") {
-                ThemedField(placeholder: "https://yoursite.com/habits.json", text: $url, symbol: "link") {
-                    Store.shared.setConfig(id, "url", url.trimmingCharacters(in: .whitespaces))
+            EditorSection(title: "Habit Journal site", hint: invalid ? "Needs an https:// address." : "Press Return to apply. Leave it as is to use the Habit Journal site.") {
+                ThemedField(placeholder: HabitModel.defaultSite, text: $url, symbol: "link") {
+                    let t = url.trimmingCharacters(in: .whitespaces)
+                    Store.shared.setConfig(id, "url", t == HabitModel.defaultSite ? "" : t)
+                }
+            }
+            EditorSection(title: "Your API key",
+                    hint: "On the site, open Account > API keys, create a key that is Read only, and paste it here. Press Return. It stays in your Mac's Keychain, and days where you met your daily goal show up here. Ticks you make here are not sent back. Clear the box to stop syncing.") {
+                ThemedField(placeholder: "hj_…", text: $key, symbol: "key", secure: true) {
+                    let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Keychain.set(id.uuidString, k)
+                    Store.shared.setConfig(id, "sync", k.isEmpty ? "" : String(Int(Date().timeIntervalSince1970)))
                 }
             }
         }
-        .onAppear { url = Store.shared.item(id)?.config["url"] ?? "" }
+        .onAppear {
+            let u = Store.shared.item(id)?.config["url"] ?? ""
+            url = u.isEmpty ? HabitModel.defaultSite : u
+            key = Keychain.get(id.uuidString) ?? ""
+        }
     }
 }
 

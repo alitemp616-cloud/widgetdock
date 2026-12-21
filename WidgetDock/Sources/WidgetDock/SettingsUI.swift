@@ -123,6 +123,9 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
+        row("Fade over text fields", hint: "The bar turns almost transparent when it covers an address bar, search box or the text you're typing, so you can see it. Needs Accessibility permission (System Settings > Privacy & Security).") {
+            ThemedToggle(label: "Fade over text fields", isOn: $settings.fadeOverText)
+        }
         row("Bar position") {
             GlowButton(title: "Reset Position", symbol: "arrow.counterclockwise") { NotificationCenter.default.post(name: .resetBarPosition, object: nil) }
         }

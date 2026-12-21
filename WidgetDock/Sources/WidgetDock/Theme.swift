@@ -95,13 +95,14 @@ struct ThemedField: View {
     let placeholder: String
     @Binding var text: String
     var symbol: String?
+    var secure = false
     var onSubmit: () -> Void = {}
     @FocusState private var focused: Bool
     var body: some View {
         HStack(spacing: 8) {
             if let symbol { Image(systemName: symbol).foregroundStyle(.secondary) }
-            TextField(placeholder, text: $text).textFieldStyle(.plain).focused($focused).focusEffectDisabled()
-                .tint(Theme.orange).onSubmit(onSubmit)
+            Group { if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) } }
+                .textFieldStyle(.plain).focused($focused).focusEffectDisabled().tint(Theme.orange).onSubmit(onSubmit)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(Capsule().fill(.black.opacity(0.28)))

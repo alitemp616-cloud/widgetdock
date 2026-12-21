@@ -306,6 +306,7 @@ struct HabitTile: View {
     let item: Item
     @StateObject private var model = HabitModel()
     @ObservedObject var settings = Settings.shared
+    private func sync() { model.configure(id: item.id, url: item.config["url"] ?? "", sync: item.config["sync"] ?? "") }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 3600)) { ctx in
             let cal = Calendar.current, now = ctx.date
@@ -319,9 +320,9 @@ struct HabitTile: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
                         Text(item.config["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Habit").font(.system(size: 10, weight: .semibold)).lineLimit(1)
-                        if item.config["url"]?.isEmpty == false {
+                        if item.config["url"]?.isEmpty == false || item.config["sync"]?.isEmpty == false {
                             Image(systemName: model.failed ? "exclamationmark.triangle.fill" : "arrow.triangle.2.circlepath").font(.system(size: 8))
-                                .foregroundStyle(model.failed ? .orange : .secondary).accessibilityLabel(model.failed ? "Sync failed" : "Synced with your website")
+                                .foregroundStyle(model.failed ? .orange : .secondary).accessibilityLabel(model.failed ? "Sync failed: check the key and address" : "Synced with your website")
                         }
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(6), spacing: 2), count: 16), spacing: 2) {
@@ -346,8 +347,9 @@ struct HabitTile: View {
             .padding(.horizontal, 10)
         }
         .tile(width: 200)
-        .onAppear { model.configure(url: item.config["url"] ?? ""); model.start() }
-        .onChange(of: item.config["url"]) { model.configure(url: item.config["url"] ?? "") }
+        .onAppear { sync(); model.start() }
+        .onChange(of: item.config["url"]) { sync() }
+        .onChange(of: item.config["sync"]) { sync() }
     }
 }
 

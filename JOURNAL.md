@@ -54,3 +54,9 @@ Goal: Now Playing should show whatever is playing (browser tab titles, any app) 
 Decision: public APIs can't read other apps' media, so a small Objective-C helper runs inside /usr/bin/perl (Apple-signed, the only way MediaRemote answers on macOS 15.4+) and talks JSON over stdin/stdout; the old AppleScript Music/Spotify code is gone. Volume uses CoreAudio, brightness the private DisplayServices (built-in display only)
 Stuck → solved: a SwiftUI drag gesture on the bar's sliders also dragged the whole panel; fixed with an AppKit view that refuses window dragging; QuickTime media has no title so the tile falls back to the app name; seeking could only be proven with QuickTime (the paused browser clip ignored it)
 Shipped: Now Playing for any source with 5 controls, Volume and Brightness widgets, helper built and signed by build.sh
+
+## 2026-12-21 · Habit site sync and fade over text
+Goal: point the Habit Tracker at the user's Habit Journal site (everyone has their own account) and make the bar see-through when it covers a URL bar or typing
+Decision: the site only gives data to a Bearer API key, so each person pastes a read-only key (kept in the Keychain) and a day counts when their daily goal is met; the fade reads the focused field through Accessibility and is a Settings toggle
+Stuck → solved: the system-wide focused-element lookup kept failing (cannotComplete), asking the frontmost app instead works; tested sync against a local fake server and the fade with TextEdit
+Shipped: key-based habit sync, "Fade over text fields" (0.12 opacity, clicks pass through) with selftests for both

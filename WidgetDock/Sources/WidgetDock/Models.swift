@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import Security
 import CoreWLAN
 import Foundation
 import IOKit.ps
@@ -317,32 +318,87 @@ enum Battery {
     }
 }
 
-/// Habit tracker sync: reads the days you did it from a URL on your own website (GET, JSON).
-/// Accepted: ["2026-12-20", ...], {"done": [...]} or {"days": [...]}; entries are "yyyy-MM-dd" strings or day-of-month numbers for this month.
+/// Secrets (the habit site's API key) live in the Keychain, not in the profile data.
+enum Keychain {
+    private static func query(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "WidgetDock", kSecAttrAccount as String: account] }
+    static func get(_ account: String) -> String? {
+        var q = query(account); q[kSecReturnData as String] = true
+        var r: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    static func set(_ account: String, _ value: String) {
+        SecItemDelete(query(account) as CFDictionary)
+        guard !value.isEmpty else { return }
+        var q = query(account); q[kSecValueData as String] = Data(value.utf8)
+        SecItemAdd(q as CFDictionary, nil)
+    }
+}
+
+/// Habit tracker sync. Two modes:
+/// - With an API key (Keychain): reads the account on the Habit Journal site (`<site>/api/data`, read-only key) and marks a day done when that day's goal is met.
+/// - Without one: reads the days from a plain URL (GET, JSON): ["2026-12-20", ...], {"done": [...]} or {"days": [...]}; entries are "yyyy-MM-dd" strings or day-of-month numbers for this month.
 @MainActor final class HabitModel: ObservableObject {
     @Published var remote = Set<String>()
     @Published var failed = false
-    private var url = ""
+    private var url = "", sig = ""
+    static let defaultSite = "https://habit-journal-kappa.vercel.app"
 
     static func allowed(_ s: String) -> URL? {
         guard let u = URL(string: s.trimmingCharacters(in: .whitespaces)), let host = u.host else { return nil }
         return u.scheme == "https" || (u.scheme == "http" && ["localhost", "127.0.0.1"].contains(host)) ? u : nil
     }
-    func configure(url: String) {
-        guard url != self.url else { return }
-        self.url = url; remote = []; failed = false
+    /// `id` is the widget's id (its Keychain account); `sync` changes whenever the key is saved.
+    func configure(id: UUID, url: String, sync: String) {
+        let sig = url + "|" + sync
+        guard sig != self.sig else { return }
+        self.sig = sig; self.id = id; custom = !url.isEmpty; self.url = custom ? url : Self.defaultSite; remote = []; failed = false
         Task { await fetch() }
     }
+    private var id: UUID?, custom = false
     func start() { poll(self, every: 900) { m in Task { await m.fetch() } } }
 
     private func fetch() async {
-        guard !url.isEmpty else { return }
-        guard let u = Self.allowed(url) else { failed = true; return }
+        let key = id.flatMap { Keychain.get($0.uuidString) } ?? ""
+        guard !key.isEmpty || custom else { return } // nothing to sync until a key is saved or a URL is set
+        guard var u = Self.allowed(url) else { failed = true; return }
+        if !key.isEmpty { u = URL(string: "/api/data", relativeTo: u)?.absoluteURL ?? u }
         do {
             var req = URLRequest(url: u); req.cachePolicy = .reloadIgnoringLocalCacheData; req.timeoutInterval = 15
-            let (d, _) = try await URLSession.shared.data(for: req)
-            remote = try Self.parse(d); failed = false
+            if !key.isEmpty { req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+            let (d, resp) = try await URLSession.shared.data(for: req)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            remote = key.isEmpty ? try Self.parse(d) : try Self.parseSite(d); failed = false
         } catch { failed = true }
+    }
+
+    /// Days where the account's daily goal was met (at least `goalN` habits done), from the site's `/api/data` JSON.
+    /// shortcut: the site's "xp" goal mode is treated as "at least one habit done"; match it exactly if you use that mode.
+    static func parseSite(_ d: Data) throws -> Set<String> {
+        guard let root = try JSONSerialization.jsonObject(with: d) as? [String: Any], let data = root["data"] as? [String: Any] else { throw URLError(.cannotParseResponse) }
+        func num(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+        let settings = data["settings"] as? [String: Any]
+        let need = settings?["goalMode"] as? String == "xp" ? 1 : max(1, Int(num(settings?["goalN"]) ?? 1))
+        let logs = data["logs"] as? [String: Any] ?? [:]
+        var count: [String: Int] = [:]
+        for h in data["habits"] as? [[String: Any]] ?? [] {
+            guard let hid = h["id"] as? String, let days = logs[hid] as? [String: Any] else { continue }
+            let perDay = max(1, num((h["sched"] as? [String: Any])?["perDay"]) ?? 1), target = num(h["target"]) ?? 0
+            for (day, e) in days {
+                guard let e = e as? [String: Any] else { continue }
+                let v = num(e["v"]) ?? 0, flag = e["done"] as? Bool == true
+                let done: Bool
+                switch h["type"] as? String {
+                case "check": done = v >= perDay
+                case "duration", "quantity": done = target > 0 ? v >= target : v > 0
+                case "milestone": done = flag
+                case "avoid": done = h["avoidStyle"] as? String == "limit" ? (e["v"] is NSNumber && v <= (num(h["limit"]) ?? 0)) : flag
+                default: done = false
+                }
+                if done { count[day, default: 0] += 1 }
+            }
+        }
+        return Set(count.filter { $0.value >= need && $0.key.count >= 10 }.keys.map { String($0.prefix(10)) })
     }
 
     static func parse(_ d: Data, now: Date = Date()) throws -> Set<String> {
