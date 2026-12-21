@@ -59,6 +59,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var panel: NSPanel!
     var host: ClickThroughHost<BarView>!
     var statusItem: NSStatusItem!
+
+    /// Menu-bar version of the app icon: a pill with three tiles, as a template image so macOS tints it.
+    static func menuBarGlyph() -> NSImage {
+        let img = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
+            NSColor.black.setStroke(); NSColor.black.setFill()
+            let pill = NSBezierPath(roundedRect: NSRect(x: 1, y: 1.5, width: 18, height: 11), xRadius: 4.5, yRadius: 4.5)
+            pill.lineWidth = 1.4; pill.stroke()
+            for i in 0..<3 { NSBezierPath(roundedRect: NSRect(x: 3.6 + CGFloat(i) * 4.9, y: 4.3, width: 3.6, height: 5.4), xRadius: 1.2, yRadius: 1.2).fill() }
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
     let popover = NSPopover()
     var bag = Set<AnyCancellable>()
 
@@ -100,7 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             close: { [weak self] in self?.popover.performClose(nil) },
             reset: { [weak self] in self?.resetPosition(onlyIfUnsaved: false) }))
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "WidgetDock")
+        statusItem.autosaveName = "WidgetDockStatusItem"
+        statusItem.button?.image = Self.menuBarGlyph()
+        statusItem.button?.setAccessibilityLabel("WidgetDock")
         statusItem.button?.target = self; statusItem.button?.action = #selector(togglePopover)
     }
 
