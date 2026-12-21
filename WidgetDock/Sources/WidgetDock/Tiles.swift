@@ -113,6 +113,8 @@ struct BarContent: View {
         case .dayProgress: DayProgressTile()
         case .monthDots: HabitTile(item: item)
         case .claude: ClaudeTile(item: item)
+        case .volume: VolumeTile()
+        case .brightness: BrightnessTile()
         }
     }
 }
@@ -405,35 +407,39 @@ struct ClaudeTile: View {
 struct NowPlayingTile: View {
     @StateObject private var model = NowPlayingModel()
     var body: some View {
-        HStack(spacing: 8) {
-            art
-            if let t = model.track {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                    Text(t.artist).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                    ProgressView(value: t.duration > 0 ? min(1, t.position / t.duration) : 0).progressViewStyle(.linear).tint(.primary)
-                        .scaleEffect(y: 0.6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 4) {
-                    control("backward.fill", 11, "Previous track") { model.send("previous track") }
-                    control(t.playing ? "pause.fill" : "play.fill", 14, t.playing ? "Pause" : "Play") { model.send("playpause") }
-                    control("forward.fill", 11, "Next track") { model.send("next track") }
-                }
-            } else {
-                Text("Not playing").font(.system(size: 11)).foregroundStyle(.secondary)
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            HStack(spacing: 8) {
+                art
+                if let t = model.track {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.title.isEmpty ? t.app : t.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                        Text(t.artist.isEmpty || t.title.isEmpty ? t.app : "\(t.artist) · \(t.app)").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                        ProgressView(value: t.duration > 0 ? t.position(at: ctx.date) / t.duration : 0).progressViewStyle(.linear).tint(.primary)
+                            .scaleEffect(y: 0.6)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 0) {
+                        control("backward.fill", 11, "Previous track") { model.send("prev") }
+                        control("gobackward.10", 14, "Back 10 seconds") { model.send("skip -10") }
+                        control(t.playing ? "pause.fill" : "play.fill", 16, t.playing ? "Pause" : "Play") { model.send("toggle") }
+                        control("goforward.10", 14, "Forward 10 seconds") { model.send("skip 10") }
+                        control("forward.fill", 11, "Next track") { model.send("next") }
+                    }
+                } else {
+                    Text(model.unavailable ? "Now Playing isn't available" : "Not playing").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .padding(.horizontal, 8)
-        .tile(width: 260)
+        .tile(width: 350)
         .onAppear { model.start() }
     }
 
     private var art: some View {
         Group {
-            if let url = model.track?.artURL {
-                AsyncImage(url: url) { $0.resizable() } placeholder: { Color.gray.opacity(0.3) }
+            if let img = model.track?.art {
+                Image(nsImage: img).resizable().scaledToFill()
             } else {
                 Image(systemName: "music.note").font(.system(size: 16)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.primary.opacity(0.06))
@@ -443,7 +449,47 @@ struct NowPlayingTile: View {
     }
 
     private func control(_ symbol: String, _ size: CGFloat, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: size)).frame(width: 22, height: 26) }
+        Button(action: action) { Image(systemName: symbol).font(.system(size: size)).frame(width: 24, height: 28).contentShape(Rectangle()) }
             .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+/// Icon + slider + number, shared by the volume and brightness widgets.
+struct LevelTile: View {
+    let symbol: String, label: String
+    @Binding var level: Double
+    var iconAction: (() -> Void)?
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { iconAction?() } label: { Image(systemName: symbol).font(.system(size: 15)).frame(width: 24, height: 28).contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityLabel(iconAction == nil ? label : "Mute")
+            ThemedSlider(label: label, value: $level, range: 0...1, focusRing: false).frame(width: 96)
+            Text("\(Int((level * 100).rounded()))").font(.system(size: 13, weight: .bold)).frame(width: 28, alignment: .trailing)
+        }
+        .padding(.horizontal, 10)
+        .tile(width: 192)
+    }
+}
+
+struct VolumeTile: View {
+    @StateObject private var model = VolumeModel()
+    var body: some View {
+        let symbol = model.muted || model.level == 0 ? "speaker.slash.fill" : model.level < 0.34 ? "speaker.wave.1.fill" : model.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        Group {
+            if model.available {
+                LevelTile(symbol: symbol, label: "Volume", level: Binding(get: { model.muted ? 0 : model.level }, set: { model.set($0) }), iconAction: model.toggleMute)
+            } else {
+                Text("No volume control for this output").font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 8).tile(width: 192)
+            }
+        }
+        .onAppear { model.start() }
+    }
+}
+
+struct BrightnessTile: View {
+    @StateObject private var model = BrightnessModel()
+    var body: some View {
+        LevelTile(symbol: model.level < 0.4 ? "sun.min.fill" : "sun.max.fill", label: "Brightness", level: Binding(get: { model.level }, set: { model.set($0) }))
+            .onAppear { model.start() }
     }
 }

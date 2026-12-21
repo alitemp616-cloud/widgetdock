@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Look of the app's own windows: deep aubergine with soft orange, violet and teal glows, glass cards,
@@ -55,6 +56,7 @@ struct ThemedSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double?
+    var focusRing = true
     @FocusState private var focused: Bool
 
     private var span: Double { range.upperBound - range.lowerBound }
@@ -73,13 +75,11 @@ struct ThemedSlider: View {
                 Capsule().fill(.white.opacity(0.12)).frame(height: 8)
                 Capsule().fill(Theme.accent).frame(width: x + 11, height: 8)
                 Circle().fill(.white).frame(width: 22, height: 22).shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-                    .overlay(Circle().strokeBorder(Theme.orange, lineWidth: focused ? 2.5 : 0))
+                    .overlay(Circle().strokeBorder(Theme.orange, lineWidth: focused && focusRing ? 2.5 : 0))
                     .offset(x: x)
             }
             .frame(height: 22).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-                set(range.lowerBound + min(1, max(0, (d.location.x - 11) / (g.size.width - 22))) * span)
-            })
+            .overlay(PointerDrag { x, w in set(range.lowerBound + min(1, max(0, (x - 11) / (w - 22))) * span) })
         }
         .frame(height: 22)
         .focusable().focused($focused).focusEffectDisabled()
@@ -167,5 +167,20 @@ struct SidebarButton: View {
             .shadow(color: on ? Theme.orange.opacity(0.35) : .clear, radius: 6)
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Reports the pointer's x position while pressed or dragged. Unlike a SwiftUI drag gesture it stops the bar's window from being dragged along.
+struct PointerDrag: NSViewRepresentable {
+    let onChange: (CGFloat, CGFloat) -> Void
+    func makeNSView(context: Context) -> V { let v = V(); v.onChange = onChange; return v }
+    func updateNSView(_ v: V, context: Context) { v.onChange = onChange }
+    final class V: NSView {
+        var onChange: ((CGFloat, CGFloat) -> Void)?
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with e: NSEvent) { report(e) }
+        override func mouseDragged(with e: NSEvent) { report(e) }
+        private func report(_ e: NSEvent) { onChange?(convert(e.locationInWindow, from: nil).x, bounds.width) }
     }
 }

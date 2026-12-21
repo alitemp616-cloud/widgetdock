@@ -4,10 +4,15 @@ import SwiftUI
 
 // `WidgetDock --selftest` checks the pure parsing, settings and profile logic, then exits.
 if CommandLine.arguments.contains("--selftest") {
-    let spotify = parseTrack("playing\tSong\tArtist\t12,5\t200000\thttps://x/y.jpg", app: "Spotify")
-    precondition(spotify?.title == "Song" && spotify?.playing == true && spotify?.position == 12.5 && spotify?.duration == 200)
-    precondition(parseTrack("stopped", app: "Music") == nil)
-    precondition(parseTrack("paused\tA\tB\t1\t60", app: "Music")?.duration == 60)
+    MainActor.assumeIsolated {
+        let np = NowPlayingModel()
+        np.handle(Data(#"{"title":"Song","artist":"A","bundle":"com.apple.Music","playing":true,"duration":200,"elapsed":12.5,"artKey":"k","art":""}"#.utf8))
+        precondition(np.track?.title == "Song" && np.track?.playing == true && np.track?.duration == 200, "helper JSON decodes")
+        let t = np.track!; precondition(t.position(at: t.received.addingTimeInterval(10)) == 22.5 && t.position(at: t.received.addingTimeInterval(500)) == 200, "position advances while playing and stops at the end")
+        np.handle(Data(#"{"none":true}"#.utf8)); precondition(np.track == nil, "nothing playing")
+        np.handle(Data(#"{"title":"","artist":"","bundle":"x","playing":false,"duration":60,"elapsed":5,"artKey":"j"}"#.utf8)); precondition(np.track?.title == "" && np.track?.position(at: Date()) == 5, "title-less media (QuickTime) still shows")
+        precondition(appName(forBundle: "com.apple.Music.helper.x") == "Music", "helper bundle ids resolve to the parent app")
+    }
     precondition(weatherSymbol(0) == "sun.max.fill" && weatherSymbol(63) == "cloud.rain.fill" && weatherSymbol(999) == "cloud.fill")
     precondition(snapped(origin: NSPoint(x: 508, y: 14), width: 1000, in: NSRect(x: 0, y: 0, width: 2000, height: 900), threshold: 24, on: true) == NSPoint(x: 500, y: 0))
     precondition(snapped(origin: NSPoint(x: 560, y: 60), width: 1000, in: NSRect(x: 0, y: 0, width: 2000, height: 900), threshold: 24, on: true) == NSPoint(x: 560, y: 60), "far away: no snap")

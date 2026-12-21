@@ -36,7 +36,8 @@ Right-click (or control-click) any widget on the bar to edit it.
 
 ## Notes
 
-- Now Playing reads Music and Spotify through AppleScript (macOS asks for Automation permission).
+- **Now Playing** shows whatever macOS says is playing: browser tabs, Music, Spotify, video apps. It has previous/next track, back and forward 10 seconds, and play/pause. It uses the private MediaRemote framework through a small helper (`WidgetDock/Helper/wdnp.m`) that runs inside Apple's `/usr/bin/perl`, because macOS 15.4 and later only let Apple-signed programs read that info. A future macOS update could block this; the widget then says it isn't available. Seeking and skipping only work in apps that support them.
+- **Volume** and **Brightness** widgets: drag the slider (click the speaker to mute). Brightness covers the built-in display only and uses the private DisplayServices framework; Macs without a built-in display don't get it.
 - `recon.md` and `features.csv` in `replica/` hold the feature research this was built from; `JOURNAL.md` is the project log.
 
 ## License

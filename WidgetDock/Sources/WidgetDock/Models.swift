@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import CoreWLAN
 import Foundation
 import IOKit.ps
@@ -116,67 +117,87 @@ private struct Forecast: Decodable {
     }
 }
 
-// MARK: Now Playing (Music + Spotify via AppleScript; no private APIs)
+// MARK: Now Playing (anything: browsers, Music, Spotify, video apps)
+// Reads the system's Now Playing info through the private MediaRemote framework. Since macOS 15.4 only Apple-signed processes may do that,
+// so a small helper library (Helper/wdnp.m) runs inside /usr/bin/perl and talks to us over stdin/stdout. If a future macOS blocks this,
+// the widget shows "Not playing" instead of crashing.
 
-struct Track { var title, artist: String; var position, duration: Double; var playing: Bool; var artURL: URL?; var app: String }
-
-func parseTrack(_ s: String, app: String) -> Track? {
-    let f = s.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\t")
-    guard f.count >= 5 else { return nil }
-    func num(_ x: String) -> Double { Double(x.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-    let dur = app == "Spotify" ? num(f[4]) / 1000 : num(f[4]) // Spotify reports milliseconds
-    return Track(title: f[1], artist: f[2], position: num(f[3]), duration: dur,
-                 playing: f[0] == "playing", artURL: f.count > 5 ? URL(string: f[5]) : nil, app: app)
+struct Track {
+    var title: String, artist: String, app: String
+    var duration: Double, elapsed: Double, received: Date
+    var playing: Bool
+    var art: NSImage?
+    func position(at now: Date) -> Double {
+        let p = elapsed + (playing ? now.timeIntervalSince(received) : 0)
+        return duration > 0 ? min(duration, max(0, p)) : max(0, p)
+    }
 }
 
-private func osascript(_ script: String) -> String? {
-    let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript"); p.arguments = ["-e", script]
-    let out = Pipe(); p.standardOutput = out; p.standardError = Pipe()
-    guard (try? p.run()) != nil else { return nil }
-    let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-    return p.terminationStatus == 0 ? String(data: data, encoding: .utf8) : nil
+/// "com.google.Chrome.helper.Renderer" -> "Google Chrome": drop trailing parts until an installed app matches.
+func appName(forBundle id: String) -> String {
+    var parts = id.split(separator: ".").map(String.init)
+    while parts.count >= 2 {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: parts.joined(separator: ".")) {
+            return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        }
+        parts.removeLast()
+    }
+    return id
+}
+
+private struct NPMessage: Decodable {
+    var title, artist, bundle, artKey, art, error: String?
+    var playing, none: Bool?
+    var duration, elapsed: Double?
 }
 
 @MainActor final class NowPlayingModel: ObservableObject {
     @Published var track: Track?
-    private let players: [(id: String, name: String, script: String)] = [
-        ("com.spotify.client", "Spotify", """
-         tell application "Spotify"
-           if player state is stopped then return "stopped"
-           return (player state as text) & tab & (name of current track) & tab & (artist of current track) & tab & (player position as text) & tab & (duration of current track as text) & tab & (artwork url of current track)
-         end tell
-         """),
-        ("com.apple.Music", "Music", """
-         tell application "Music"
-           if player state is stopped then return "stopped"
-           return (player state as text) & tab & (name of current track) & tab & (artist of current track) & tab & (player position as text) & tab & (duration of current track as text)
-         end tell
-         """),
-    ]
+    @Published var unavailable = false
+    private var proc: Process?
+    private var input: FileHandle?
+    private var buffer = Data()
+    private var artKey = "", art: NSImage?
 
     func start() {
-        refresh()
-        poll(self, every: 2) { $0.refresh() }
+        launch()
+        poll(self, every: 5) { if $0.proc?.isRunning != true { $0.launch() } } // restart if the helper died
+    }
+    deinit { proc?.terminate() }
+
+    private func launch() {
+        guard let lib = Bundle.main.url(forResource: "libwdnp", withExtension: "dylib") else { unavailable = true; return }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        p.arguments = ["-e", "use DynaLoader; my $l = DynaLoader::dl_load_file($ARGV[0], 0) or exit 1; my $s = DynaLoader::dl_find_symbol($l, 'wd_np_run') or exit 1; &{DynaLoader::dl_install_xsub('main::wd_np_run', $s)};", lib.path]
+        let out = Pipe(), inp = Pipe()
+        p.standardOutput = out; p.standardInput = inp; p.standardError = Pipe()
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let d = h.availableData
+            Task { @MainActor in self?.receive(d) }
+        }
+        do { try p.run() } catch { unavailable = true; return }
+        proc = p; input = inp.fileHandleForWriting; buffer = Data(); unavailable = false
     }
 
-    func refresh() {
-        // Only ask apps that are already running; osascript would otherwise launch them.
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        let active = players.filter { running.contains($0.id) }
-        DispatchQueue.global().async {
-            let tracks = active.compactMap { p in osascript(p.script).flatMap { parseTrack($0, app: p.name) } }
-            let best = tracks.first(where: \.playing) ?? tracks.first
-            DispatchQueue.main.async { self.track = best }
+    private func receive(_ d: Data) {
+        buffer.append(d)
+        while let nl = buffer.firstIndex(of: 10) {
+            let line = buffer[buffer.startIndex..<nl]; buffer = Data(buffer[buffer.index(after: nl)...])
+            handle(Data(line))
         }
     }
 
-    func send(_ command: String) {
-        guard let app = track?.app else { return }
-        DispatchQueue.global().async {
-            _ = osascript("tell application \"\(app)\" to \(command)")
-            DispatchQueue.main.async { self.refresh() }
-        }
+    func handle(_ line: Data) {
+        guard let m = try? JSONDecoder().decode(NPMessage.self, from: line) else { return }
+        if m.error != nil { unavailable = true; track = nil; return }
+        guard m.none != true, let title = m.title else { track = nil; artKey = ""; art = nil; return }
+        if let key = m.artKey, key != artKey { artKey = key; art = m.art.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
+        track = Track(title: title, artist: m.artist ?? "", app: appName(forBundle: m.bundle ?? ""), duration: m.duration ?? 0,
+                      elapsed: m.elapsed ?? 0, received: Date(), playing: m.playing ?? false, art: art)
     }
+
+    /// play | pause | toggle | next | prev | skip <seconds>
+    func send(_ command: String) { try? input?.write(contentsOf: Data((command + "\n").utf8)) }
 }
 
 // MARK: System
@@ -334,4 +355,71 @@ enum Battery {
             return nil
         })
     }
+}
+
+// MARK: Volume and brightness
+
+@MainActor final class VolumeModel: ObservableObject {
+    @Published var level = 0.0
+    @Published var muted = false
+    @Published var available = true
+
+    func start() { read(); poll(self, every: 1) { $0.read() } }
+
+    private func device() -> AudioDeviceID? {
+        var id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &id) == noErr && id != 0 ? id : nil
+    }
+    private func addr(_ sel: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    }
+    private static let volumeSelector: AudioObjectPropertySelector = 0x766D7663 // 'vmvc': the volume the system's own slider uses
+
+    func read() {
+        guard let d = device() else { available = false; return }
+        var v = Float32(0), size = UInt32(4), a = addr(Self.volumeSelector)
+        if AudioObjectGetPropertyData(d, &a, 0, nil, &size, &v) == noErr { level = Double(v); available = true } else { available = false; return }
+        var m = UInt32(0); a = addr(kAudioDevicePropertyMute); size = 4
+        muted = AudioObjectGetPropertyData(d, &a, 0, nil, &size, &m) == noErr && m != 0
+    }
+    func set(_ v: Double) {
+        guard let d = device() else { return }
+        var f = Float32(min(1, max(0, v))), a = addr(Self.volumeSelector)
+        if AudioObjectSetPropertyData(d, &a, 0, nil, 4, &f) == noErr { level = Double(f); if muted && f > 0 { setMute(false) } }
+    }
+    func toggleMute() { setMute(!muted) }
+    private func setMute(_ on: Bool) {
+        guard let d = device() else { return }
+        var m = UInt32(on ? 1 : 0), a = addr(kAudioDevicePropertyMute)
+        if AudioObjectSetPropertyData(d, &a, 0, nil, 4, &m) == noErr { muted = on }
+    }
+}
+
+/// Built-in display brightness through the private DisplayServices framework (the only way on Apple Silicon). External monitors aren't supported.
+enum DisplayBrightness {
+    private typealias Get = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
+    private typealias Set = @convention(c) (UInt32, Float) -> Int32
+    private static let lib = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+    private static var builtin: CGDirectDisplayID? {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16), n: UInt32 = 0
+        CGGetOnlineDisplayList(16, &ids, &n)
+        return ids.prefix(Int(n)).first { CGDisplayIsBuiltin($0) != 0 }
+    }
+    static func get() -> Double? {
+        guard let lib, let sym = dlsym(lib, "DisplayServicesGetBrightness"), let d = builtin else { return nil }
+        var v: Float = 0
+        return unsafeBitCast(sym, to: Get.self)(d, &v) == 0 ? Double(v) : nil
+    }
+    static func set(_ v: Double) {
+        guard let lib, let sym = dlsym(lib, "DisplayServicesSetBrightness"), let d = builtin else { return }
+        _ = unsafeBitCast(sym, to: Set.self)(d, Float(min(1, max(0, v))))
+    }
+}
+
+@MainActor final class BrightnessModel: ObservableObject {
+    @Published var level = 0.5
+    func start() { read(); poll(self, every: 1) { $0.read() } }
+    private func read() { if let v = DisplayBrightness.get() { level = v } }
+    func set(_ v: Double) { DisplayBrightness.set(v); level = min(1, max(0, v)) }
 }

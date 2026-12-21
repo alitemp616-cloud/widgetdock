@@ -48,3 +48,9 @@ Goal: right-click a widget to edit it (1-4 apps, combined stats, weather source,
 Decision: each bar widget now has its own config dictionary; the editor is a custom popover (no native context menu); CPU/Memory/Battery merged into one Stats widget (old profiles migrate); Claude usage is computed from Claude Code's local logs since there is no public plan-limit API, so limits are user-set with a "Use now" calibrate button
 Stuck → solved: first Claude log scan reads about 1 GB (6 s CPU in the background), after that each file is read from where it ended; duplicate log lines per message are de-duplicated by message id
 Shipped: Apps (1-4), Stats (CPU, RAM, memory GB, disk, battery, Wi-Fi), Weather (city + Open-Meteo or wttr.in), Habit Tracker (tap days, optional read-only website sync), Claude Usage; the Apps pane in Settings moved into the widget editor
+
+## 2026-12-21 · Now Playing from anything, volume and brightness
+Goal: Now Playing should show whatever is playing (browser tab titles, any app) with track skip, 10-second skip and play/pause; add volume and brightness widgets
+Decision: public APIs can't read other apps' media, so a small Objective-C helper runs inside /usr/bin/perl (Apple-signed, the only way MediaRemote answers on macOS 15.4+) and talks JSON over stdin/stdout; the old AppleScript Music/Spotify code is gone. Volume uses CoreAudio, brightness the private DisplayServices (built-in display only)
+Stuck → solved: a SwiftUI drag gesture on the bar's sliders also dragged the whole panel; fixed with an AppKit view that refuses window dragging; QuickTime media has no title so the tile falls back to the app name; seeking could only be proven with QuickTime (the paused browser clip ignored it)
+Shipped: Now Playing for any source with 5 controls, Volume and Brightness widgets, helper built and signed by build.sh

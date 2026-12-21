@@ -2,30 +2,30 @@ import Foundation
 import SwiftUI
 
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case clock, weather, apps, cpu, memory, battery, nowPlaying, dayProgress, monthDots, stats, claude // cpu, memory, battery are legacy: folded into stats
+    case clock, weather, apps, cpu, memory, battery, nowPlaying, dayProgress, monthDots, stats, claude, volume, brightness // cpu, memory, battery are legacy: folded into stats
     var id: String { rawValue }
     var title: String {
         switch self {
         case .clock: "Clock"; case .weather: "Weather"; case .apps: "Apps"; case .cpu: "CPU"; case .memory: "Memory"
         case .battery: "Battery"; case .nowPlaying: "Now Playing"; case .dayProgress: "Day Progress"; case .monthDots: "Habit Tracker"
-        case .stats: "Stats"; case .claude: "Claude Usage"
+        case .stats: "Stats"; case .claude: "Claude Usage"; case .volume: "Volume"; case .brightness: "Brightness"
         }
     }
     var category: String {
         switch self {
         case .clock: "Clocks"; case .weather: "Weather"; case .apps: "Apps"; case .cpu, .memory, .battery, .stats: "System"
-        case .nowPlaying: "Media"; case .dayProgress, .monthDots: "Progress"; case .claude: "AI"
+        case .nowPlaying: "Media"; case .dayProgress, .monthDots: "Progress"; case .claude: "AI"; case .volume, .brightness: "Controls"
         }
     }
     var symbol: String {
         switch self {
         case .clock: "clock"; case .weather: "cloud.sun"; case .apps: "square.grid.2x2"; case .cpu: "cpu"; case .memory: "memorychip"
         case .battery: "battery.100"; case .nowPlaying: "music.note"; case .dayProgress: "sun.max"; case .monthDots: "checkmark.circle"
-        case .stats: "gauge.with.dots.needle.67percent"; case .claude: "sparkle"
+        case .stats: "gauge.with.dots.needle.67percent"; case .claude: "sparkle"; case .volume: "speaker.wave.2"; case .brightness: "sun.max"
         }
     }
     /// Battery only exists on laptops.
-    var available: Bool { self == .battery ? Battery.read() != nil : true }
+    var available: Bool { self == .battery ? Battery.read() != nil : self == .brightness ? DisplayBrightness.get() != nil : true }
     /// What the widget browser offers: the legacy single-metric widgets are replaced by Stats.
     var addable: Bool { ![.cpu, .memory, .battery].contains(self) }
 }

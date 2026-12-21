@@ -56,7 +56,7 @@ struct ItemEditorView: View {
                     case .weather: WeatherEditor(id: id)
                     case .monthDots: HabitEditor(id: id)
                     case .claude: ClaudeEditor(id: id)
-                    case .clock, .nowPlaying, .dayProgress: Text("Nothing to set for this widget.").font(.caption).foregroundStyle(.secondary)
+                    case .clock, .nowPlaying, .dayProgress, .volume, .brightness: Text("Nothing to set for this widget.").font(.caption).foregroundStyle(.secondary)
                     }
                     HStack {
                         GlowButton(title: "Remove from bar", symbol: "trash", destructive: true) { store.remove(id); close() }
