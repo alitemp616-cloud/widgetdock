@@ -21,8 +21,7 @@ func barCoversText(field: CGRect, caret: CGRect?, bar: CGRect) -> Bool {
     func apply(enabled: Bool) {
         timer?.invalidate(); timer = nil
         guard enabled else { set(false); return }
-        // Asks once (the system dialog) if the user hasn't allowed Accessibility yet.
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        Accessibility.askOnce()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
     }
 

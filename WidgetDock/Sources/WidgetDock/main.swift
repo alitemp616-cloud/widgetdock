@@ -4,6 +4,8 @@ import SwiftUI
 
 // `WidgetDock --selftest` checks the pure parsing, settings and profile logic, then exits.
 if CommandLine.arguments.contains("--selftest") {
+    precondition(dockCollides(dock: CGRect(x: 200, y: 10, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "shown Dock overlaps the bar")
+    precondition(!dockCollides(dock: CGRect(x: 200, y: -69, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "hidden Dock is below the screen")
     precondition(barCoversText(field: CGRect(x: 0, y: 0, width: 400, height: 30), caret: nil, bar: CGRect(x: 100, y: 20, width: 50, height: 50)), "address bar under the bar")
     precondition(!barCoversText(field: CGRect(x: 0, y: 0, width: 400, height: 30), caret: nil, bar: CGRect(x: 100, y: 200, width: 50, height: 50)), "field far from the bar")
     let page = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -100,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var host: ClickThroughHost<BarView>!
     var statusItem: NSStatusItem!
     var fade: TextFade!
+    var dockSwap: DockSwap!
 
     /// Menu-bar version of the app icon: a pill with three tiles, as a template image so macOS tints it.
     static func menuBarGlyph() -> NSImage {
@@ -144,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in
             self.fade = TextFade(panel: self.panel)
+            self.dockSwap = DockSwap(panel: self.panel)
+            Settings.shared.$avoidDock.sink { [weak self] on in self?.dockSwap.apply(enabled: on) }.store(in: &self.bag)
             Settings.shared.$fadeOverText.sink { [weak self] on in self?.fade.apply(enabled: on) }.store(in: &self.bag)
         }
         Task { @MainActor in
@@ -167,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func didMove() {
+        if MainActor.assumeIsolated({ dockSwap?.moving == true || dockSwap?.ducked == true }) { return } // sliding for the Dock: not a user move
         if let vf = (panel.screen ?? NSScreen.main)?.visibleFrame {
             let p = MainActor.assumeIsolated {
                 snapped(origin: panel.frame.origin, width: panel.frame.width, in: vf, threshold: 24, on: Settings.shared.snap)
@@ -185,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func fit() {
         let size = barSize()
         guard size.width > 1, size.height > 1, abs(size.width - panel.frame.width) > 0.5 || abs(size.height - panel.frame.height) > 0.5 else { return }
+        if MainActor.assumeIsolated({ dockSwap?.ducked == true }) { MainActor.assumeIsolated { dockSwap.resizeHome(to: size) }; return } // off-screen: resize where it will return
         var f = panel.frame
         f.origin.x -= (size.width - f.width) / 2
         f.size = size

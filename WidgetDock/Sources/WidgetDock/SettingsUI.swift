@@ -123,6 +123,9 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
+        row("Swap with the Dock", hint: "When your Dock is set to hide, the bar slides down while the Dock is showing and comes back when it hides. Needs Accessibility permission, like the fade below.") {
+            ThemedToggle(label: "Swap with the Dock", isOn: $settings.avoidDock)
+        }
         row("Fade over text fields", hint: "The bar turns almost transparent when it covers an address bar, search box or the text you're typing, so you can see it. Needs Accessibility permission (System Settings > Privacy & Security).") {
             ThemedToggle(label: "Fade over text fields", isOn: $settings.fadeOverText)
         }

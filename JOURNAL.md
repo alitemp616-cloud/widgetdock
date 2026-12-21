@@ -66,3 +66,9 @@ Goal: stop making people type Claude limits; show the real 5-hour and weekly per
 Decision: read the login Claude Code keeps in the Keychain (read-only; never refresh it, that could sign Claude Code out) and call Anthropic's undocumented oauth/usage endpoint every 5 min; keep the log-based estimate as the fallback
 Stuck → solved: this Mac's stored login expired 5 days ago (the Code desktop app doesn't renew it), so the live path got 401; only the parser is unit-tested, the live reply was never seen
 Shipped: live-or-estimate Claude tile and editor text that says which one is showing and why
+
+## 2026-12-21 · Swap with the macOS Dock
+Goal: when the auto-hiding Dock comes up the bar goes down, and comes back when the Dock hides (a CoolDock feature)
+Decision: read the Dock's AXList frame through Accessibility (the window list never changes when the Dock auto-shows) and slide the bar below the screen while it overlaps; only for auto-hide Docks, with a Settings toggle
+Stuck → solved: moving the cursor with CGWarp doesn't reveal the Dock, posted mouseMoved events at the bottom edge do; didMove/fit had to ignore the slide so the saved position and size stay right
+Shipped: bar y 860 → 960 (off screen) when the Dock is up and back to 860 when it hides, checked on this Mac
