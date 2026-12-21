@@ -12,39 +12,35 @@ struct BrowserView: View {
     @State private var query = ""
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 200)
-            Divider()
-            main
+        ZStack {
+            ThemeBackground()
+            HStack(spacing: 0) {
+                sidebar.frame(width: 210).background(Color.black.opacity(0.18))
+                main
+            }
         }
         .frame(width: 760, height: 540)
-        .preferredColorScheme(.dark)
+        .fontDesign(.rounded).preferredColorScheme(.dark)
     }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Profiles").font(.headline)
+            Text("Profiles").font(.system(size: 22, weight: .heavy)).padding(.bottom, 6)
             ForEach(store.profiles) { p in
-                let on = p.id == store.activeID
-                Button { store.activeID = p.id } label: {
-                    HStack { Text(p.name).lineLimit(1); Spacer(); if on { Image(systemName: "checkmark") } }
-                        .padding(8).contentShape(Rectangle())
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white.opacity(0.14) : .clear))
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                SidebarButton(title: p.name, symbol: nil, on: p.id == store.activeID) { store.activeID = p.id }
             }
-            Button("New Profile") { store.newProfile() }.disabled(store.profiles.count >= Store.maxProfiles)
+            GlowButton(title: "New Profile", symbol: "plus") { store.newProfile() }.disabled(store.profiles.count >= Store.maxProfiles).padding(.top, 6)
             Spacer()
             Text("Name").font(.caption).foregroundStyle(.secondary)
-            TextField("Name", text: Binding(get: { store.active.name }, set: { store.rename(store.activeID, $0) }))
-            Button("Delete Profile", role: .destructive) { store.delete(store.activeID) }.disabled(store.profiles.count < 2)
+            ThemedField(placeholder: "Name", text: Binding(get: { store.active.name }, set: { store.rename(store.activeID, $0) }))
+            GlowButton(title: "Delete Profile", symbol: "trash", destructive: true) { store.delete(store.activeID) }.disabled(store.profiles.count < 2)
         }
-        .padding(14)
+        .padding(.horizontal, 14).padding(.top, 44).padding(.bottom, 14)
     }
 
     private var main: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("On the bar · \(store.active.name)").font(.headline)
+            Text("On the bar · \(store.active.name)").font(.system(size: 15, weight: .bold))
             if store.active.items.isEmpty {
                 Text("Nothing here yet. Click a widget below to add it.").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
@@ -56,17 +52,19 @@ struct BrowserView: View {
                             Text(item.kind.title)
                             if !item.kind.available { Text("not available on this Mac").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
-                            rowButton("chevron.up", "Move \(item.kind.title) left") { store.move(item.id, by: -1) }
-                            rowButton("chevron.down", "Move \(item.kind.title) right") { store.move(item.id, by: 1) }
-                            rowButton("xmark.circle.fill", "Remove \(item.kind.title)") { store.remove(item.id) }
+                            IconButton(symbol: "chevron.up", label: "Move \(item.kind.title) left") { store.move(item.id, by: -1) }
+                            IconButton(symbol: "chevron.down", label: "Move \(item.kind.title) right") { store.move(item.id, by: 1) }
+                            IconButton(symbol: "xmark", label: "Remove \(item.kind.title)") { store.remove(item.id) }
                         }
+                        .padding(.horizontal, 10).padding(.vertical, 6).card(radius: 12)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
                     }
                     .onMove { store.move(from: $0, to: $1) }
                 }
-                .frame(height: 190)
+                .listStyle(.plain).scrollContentBackground(.hidden).frame(height: 190)
             }
-            Text("Add widgets").font(.headline)
-            TextField("Search widgets", text: $query)
+            Text("Add widgets").font(.system(size: 15, weight: .bold)).padding(.top, 4)
+            ThemedField(placeholder: "Search widgets", text: $query, symbol: "magnifyingglass")
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                     ForEach(filtered) { kind in
@@ -80,7 +78,7 @@ struct BrowserView: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(10).contentShape(Rectangle())
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.08)))
+                            .card(radius: 14)
                         }
                         .buttonStyle(.plain).disabled(!kind.available).opacity(kind.available ? 1 : 0.4)
                         .accessibilityLabel("Add \(kind.title)")
@@ -88,16 +86,12 @@ struct BrowserView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 18).padding(.top, 40).padding(.bottom, 14)
     }
 
     private var filtered: [WidgetKind] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         return q.isEmpty ? WidgetKind.allCases : WidgetKind.allCases.filter { $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
-    }
-
-    private func rowButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }.buttonStyle(.borderless).accessibilityLabel(label)
     }
 }
 
@@ -112,12 +106,16 @@ struct MenuView: View {
             row("Widgets & Profiles…", "square.grid.2x2") { close(); Browser.show() }
             row("Settings…", "gearshape") { close(); Windows.show("settings", title: "WidgetDock Settings", size: NSSize(width: 680, height: 480), SettingsView()) }
             row("Reset Position", "arrow.counterclockwise") { close(); reset() }
-            Toggle("Launch at Login", isOn: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.enabled }))
-                .padding(.horizontal, 8).padding(.vertical, 4)
+            HStack {
+                Label("Launch at Login", systemImage: "arrow.up.right.square")
+                Spacer()
+                ThemedToggle(label: "Launch at Login", isOn: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.enabled }))
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
             Divider()
             row("Quit WidgetDock", "power") { NSApp.terminate(nil) }
         }
-        .padding(8).frame(width: 220)
+        .padding(8).frame(width: 240).fontDesign(.rounded)
     }
 
     private func row(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {

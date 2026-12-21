@@ -6,9 +6,11 @@ enum Windows {
     private static var open: [String: NSWindow] = [:]
     @MainActor static func show<V: View>(_ key: String, title: String, size: NSSize, _ view: @autoclosure () -> V) {
         if open[key] == nil {
-            let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable],
+            let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = title
+            w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isMovableByWindowBackground = true
+            w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = NSColor(Theme.base)
             w.contentView = NSHostingView(rootView: view())
             w.isReleasedWhenClosed = false
             w.center()
@@ -37,14 +39,16 @@ struct Segmented<T: Hashable>: View {
             ForEach(options.indices, id: \.self) { i in
                 let on = options[i].value == selection
                 Button { selection = options[i].value } label: {
-                    Text(options[i].label).font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.white.opacity(0.2) : .clear))
-                        .contentShape(Rectangle())
+                    Text(options[i].label).font(.system(size: 12, weight: on ? .semibold : .regular)).padding(.horizontal, 12).padding(.vertical, 5)
+                        .foregroundStyle(on ? .white : .secondary)
+                        .background(Capsule().fill(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.clear)))
+                        .shadow(color: on ? Theme.orange.opacity(0.35) : .clear, radius: 4)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3).background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.08)))
+        .padding(3).background(Capsule().fill(.black.opacity(0.28))).overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
     }
 }
 
@@ -61,43 +65,46 @@ struct SettingsView: View {
     @State private var pane = CommandLine.arguments.contains("--appearance") ? Pane.appearance : .general // test flag
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Pane.allCases) { p in
-                    Button { pane = p } label: {
-                        Label(p.rawValue, systemImage: p.symbol).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8).contentShape(Rectangle())
-                            .background(RoundedRectangle(cornerRadius: 8).fill(pane == p ? Color.white.opacity(0.14) : .clear))
+        ZStack {
+            ThemeBackground()
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 30, height: 30)
+                        Text("WidgetDock").font(.system(size: 15, weight: .bold))
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(pane == p ? .isSelected : [])
+                    .padding(.bottom, 14).accessibilityElement(children: .combine)
+                    ForEach(Pane.allCases) { p in SidebarButton(title: p.rawValue, symbol: p.symbol, on: pane == p) { pane = p } }
+                    Spacer()
                 }
-                Spacer()
-            }
-            .padding(14).frame(width: 170)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(pane.rawValue).font(.title3.bold())
-                    switch pane {
-                    case .general: GeneralPane()
-                    case .appearance: AppearancePane()
-                    case .apps: AppsPane()
-                    case .shortcuts: ShortcutsPane()
+                .padding(.horizontal, 14).padding(.top, 44).padding(.bottom, 14).frame(width: 190)
+                .background(Color.black.opacity(0.18))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(pane.rawValue).font(.system(size: 26, weight: .heavy)).padding(.bottom, 4)
+                        switch pane {
+                        case .general: GeneralPane()
+                        case .appearance: AppearancePane()
+                        case .apps: AppsPane()
+                        case .shortcuts: ShortcutsPane()
+                        }
                     }
+                    .padding(.horizontal, 22).padding(.top, 40).padding(.bottom, 22).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(width: 680, height: 480)
-        .preferredColorScheme(.dark)
+        .fontDesign(.rounded).preferredColorScheme(.dark)
     }
 }
 
-private func row<C: View>(_ title: String, hint: String? = nil, @ViewBuilder _ control: () -> C) -> some View {
+/// One setting: a glass card with the title on the left and the control on the right.
+func row<C: View>(_ title: String, hint: String? = nil, @ViewBuilder _ control: () -> C) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-        HStack { Text(title); Spacer(); control() }
+        HStack { Text(title).font(.system(size: 13, weight: .medium)); Spacer(); control() }
         if let hint { Text(hint).font(.caption).foregroundStyle(.secondary) }
     }
+    .padding(14).card()
 }
 
 struct GeneralPane: View {
@@ -106,19 +113,19 @@ struct GeneralPane: View {
     @State private var city = Settings.shared.weatherCity
     var body: some View {
         row("Launch at login") {
-            Toggle("Launch at login", isOn: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.enabled })).labelsHidden()
+            ThemedToggle(label: "Launch at login", isOn: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.enabled }))
         }
         row("Weather city", hint: "Press Return to apply. The bar shows ? if the city can't be found.") {
-            TextField("City", text: $city).frame(width: 200).onSubmit { settings.weatherCity = city.trimmingCharacters(in: .whitespaces) }
+            ThemedField(placeholder: "City", text: $city, symbol: "magnifyingglass") { settings.weatherCity = city.trimmingCharacters(in: .whitespaces) }.frame(width: 210)
         }
         row("Temperature") {
             Segmented(options: [(Units.auto, "Auto"), (.celsius, "°C"), (.fahrenheit, "°F")], selection: $settings.units)
         }
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
-            Toggle("Snap when dragging", isOn: $settings.snap).labelsHidden()
+            ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
         row("Bar position") {
-            Button("Reset Position") { NotificationCenter.default.post(name: .resetBarPosition, object: nil) }
+            GlowButton(title: "Reset Position", symbol: "arrow.counterclockwise") { NotificationCenter.default.post(name: .resetBarPosition, object: nil) }
         }
     }
 }
@@ -139,7 +146,7 @@ struct PresetCard: View {
                         ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.white.opacity(0.18 * preset.gloss + 0.04)) }
                     }.padding(7))
                     .frame(width: 68, height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(on ? Color.accentColor : .white.opacity(0.15), lineWidth: on ? 2 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.15)), lineWidth: on ? 2.5 : 1))
                 Text(preset.name).font(.system(size: 11, weight: on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
             }
             .contentShape(Rectangle())
@@ -152,16 +159,17 @@ struct PresetCard: View {
 struct AppearancePane: View {
     @ObservedObject var settings = Settings.shared
     var body: some View {
-        row("Size  \(Int(settings.scale * 100))%") { Slider(value: $settings.scale, in: 0.7...1.4).frame(width: 220) }
-        row("Spacing  \(Int(settings.spacing)) pt") { Slider(value: $settings.spacing, in: 2...14, step: 1).frame(width: 220) }
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Style")
+        row("Size  \(Int(settings.scale * 100))%") { ThemedSlider(label: "Size", value: $settings.scale, range: 0.7...1.4).frame(width: 220) }
+        row("Spacing  \(Int(settings.spacing)) pt") { ThemedSlider(label: "Spacing", value: $settings.spacing, range: 2...14, step: 1).frame(width: 220) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Style").font(.system(size: 13, weight: .medium))
             HStack(spacing: 8) { ForEach(Preset.allCases) { PresetCard(preset: $0, selection: $settings.preset) } }
         }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         row("Light or dark") { Segmented(options: [(Tone.auto, "Auto"), (.dark, "Dark"), (.light, "Light")], selection: $settings.tone) }
         row("Widget colors") { Segmented(options: [(false, "Colorful"), (true, "Monochrome")], selection: $settings.monochrome) }
-        row("Tile backgrounds") { Toggle("Tile backgrounds", isOn: $settings.tileBackgrounds).labelsHidden() }
-        Button("Reset Appearance") { settings.resetAppearance() }
+        row("Tile backgrounds") { ThemedToggle(label: "Tile backgrounds", isOn: $settings.tileBackgrounds) }
+        GlowButton(title: "Reset Appearance", symbol: "arrow.counterclockwise") { settings.resetAppearance() }
     }
 }
 
@@ -200,16 +208,16 @@ struct AppsPane: View {
                     if let i = icon(id) { Image(nsImage: i).resizable().frame(width: 22, height: 22) }
                     Text(name(id))
                     Spacer()
-                    button("chevron.up", "Move \(name(id)) up") { settings.movePin(id, by: -1) }
-                    button("chevron.down", "Move \(name(id)) down") { settings.movePin(id, by: 1) }
-                    button("xmark.circle.fill", "Unpin \(name(id))") { settings.unpin(id) }
+                    IconButton(symbol: "chevron.up", label: "Move \(name(id)) up") { settings.movePin(id, by: -1) }
+                    IconButton(symbol: "chevron.down", label: "Move \(name(id)) down") { settings.movePin(id, by: 1) }
+                    IconButton(symbol: "xmark", label: "Unpin \(name(id))") { settings.unpin(id) }
                 }
                 .padding(8)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
-        Text("Add an app").font(.headline)
-        TextField("Search apps", text: $query)
+        .card()
+        Text("Add an app").font(.system(size: 15, weight: .bold)).padding(.top, 6)
+        ThemedField(placeholder: "Search apps", text: $query, symbol: "magnifyingglass")
         if settings.pinnedApps.count >= Settings.maxPins {
             Text("Unpin an app to add another.").font(.caption).foregroundStyle(.secondary)
         }
@@ -220,7 +228,7 @@ struct AppsPane: View {
                         if let i = icon(app.id) { Image(nsImage: i).resizable().frame(width: 20, height: 20) }
                         Text(app.name); Spacer(); Image(systemName: "pin")
                     }
-                    .padding(6).contentShape(Rectangle())
+                    .padding(8).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(settings.pinnedApps.count >= Settings.maxPins)
                 .accessibilityLabel("Pin \(app.name)")
@@ -228,20 +236,16 @@ struct AppsPane: View {
         }
         .task { apps = await Task.detached { installedApps() }.value }
     }
-
-    private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }.buttonStyle(.borderless).accessibilityLabel(label)
-    }
 }
 
 struct ShortcutsPane: View {
     @ObservedObject var settings = Settings.shared
     var body: some View {
         row("Hide / show the bar", hint: "⌃⌥⌘D. The bar always starts visible after a relaunch.") {
-            Toggle("Hide or show the bar", isOn: $settings.hideShortcut).labelsHidden()
+            ThemedToggle(label: "Hide or show the bar", isOn: $settings.hideShortcut)
         }
         row("Switch profile", hint: "⌃⌥⌘1 to ⌃⌥⌘8 pick the first to eighth profile.") {
-            Toggle("Switch profile shortcuts", isOn: $settings.profileShortcuts).labelsHidden()
+            ThemedToggle(label: "Switch profile shortcuts", isOn: $settings.profileShortcuts)
         }
         Text("Shortcuts are fixed for now. If another app already uses one, turn that one off here.")
             .font(.caption).foregroundStyle(.secondary)

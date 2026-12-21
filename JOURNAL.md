@@ -37,3 +37,8 @@ Shipped: AppIcon.icns (make-icon.swift), template menu bar glyph, glass bar, rei
 Goal: let the user pick a look for the bar
 Decision: five presets (Glass, Ember, Aurora, Midnight, Plain) as one enum holding tint, darkness, gloss and an optional ring color; picked with custom preview cards in Settings > Appearance (no native dropdown); the old Style row became "Light or dark"
 Shipped: presets persist, Reset Appearance returns to Glass, selftest covers persistence, bad values and the red low-battery exception
+
+## 2026-12-21 · Themed windows, white icon
+Goal: Settings looked like plain Apple grey; wanted something unique, custom text boxes, and a white app icon
+Decision: one Theme.swift (aubergine background with orange/violet/teal glows, glass cards, orange-to-coral accent) and custom controls everywhere: switch, slider, text field, buttons, sidebar; windows use a transparent title bar; icon tile is white with a dark bar so it still reads
+Shipped: Settings, Widgets & Profiles and the menu popover share the look; no native Toggle/Slider/TextField/Button styles left in them (the text field still edits through a plain NSTextField, only the box is custom)

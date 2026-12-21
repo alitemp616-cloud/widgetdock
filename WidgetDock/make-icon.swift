@@ -16,28 +16,29 @@ func draw(_ s: CGFloat) -> NSBitmapImageRep {
     let sh = NSShadow(); sh.shadowColor = NSColor.black.withAlphaComponent(0.35); sh.shadowBlurRadius = 24*k; sh.shadowOffset = NSSize(width: 0, height: -10*k)
     sh.set(); NSColor.black.setFill(); tile.fill()
     NSGraphicsContext.restoreGraphicsState()
-    NSGradient(colors: [NSColor(red: 0.42, green: 0.25, blue: 0.95, alpha: 1), NSColor(red: 0.10, green: 0.62, blue: 0.95, alpha: 1)])!.draw(in: tile, angle: -50)
+    NSColor.white.setFill(); tile.fill()
+    NSColor(white: 0, alpha: 0.08).setStroke(); tile.lineWidth = 2*k; tile.stroke() // hairline so the white tile reads on white backgrounds
 
     // The floating bar.
     let bar = P(R(132, 372, 760, 280), 92)
     NSGraphicsContext.saveGraphicsState()
     let bs = NSShadow(); bs.shadowColor = NSColor.black.withAlphaComponent(0.30); bs.shadowBlurRadius = 30*k; bs.shadowOffset = NSSize(width: 0, height: -14*k)
-    bs.set(); NSColor(white: 1, alpha: 0.9).setFill(); bar.fill()
+    bs.set(); NSColor(red: 0.075, green: 0.06, blue: 0.11, alpha: 1).setFill(); bar.fill()
     NSGraphicsContext.restoreGraphicsState()
-    NSColor(white: 1, alpha: 0.88).setFill(); bar.fill()
+    NSGradient(colors: [NSColor(red: 0.20, green: 0.15, blue: 0.27, alpha: 1), NSColor(red: 0.08, green: 0.07, blue: 0.13, alpha: 1)])!.draw(in: bar, angle: -90)
 
     // Three tiles: progress ring, sun, 2x2 apps.
-    let ink = NSColor(red: 0.16, green: 0.17, blue: 0.30, alpha: 1)
+    let ink = NSColor.white
     let y: CGFloat = 408, t: CGFloat = 208
     for (i, x) in [170, 408, 646].map({ CGFloat($0) }).enumerated() {
-        ink.withAlphaComponent(0.09).setFill(); P(R(x, y, t, t), 58).fill()
+        ink.withAlphaComponent(0.10).setFill(); P(R(x, y, t, t), 58).fill()
         let c = NSPoint(x: (x + t/2)*k, y: (y + t/2)*k)
         switch i {
         case 0:
             let ring = { (a0: CGFloat, a1: CGFloat, col: NSColor) in
                 let p = NSBezierPath(); p.appendArc(withCenter: c, radius: 60*k, startAngle: a0, endAngle: a1, clockwise: true)
                 p.lineWidth = 24*k; p.lineCapStyle = .round; col.setStroke(); p.stroke() }
-            ring(90, -270, ink.withAlphaComponent(0.15)); ring(90, -90 + 0, NSColor(red: 0.20, green: 0.78, blue: 0.45, alpha: 1))
+            ring(90, -270, ink.withAlphaComponent(0.2)); ring(90, -90 + 0, NSColor(red: 0.20, green: 0.78, blue: 0.45, alpha: 1))
         case 1:
             NSColor(red: 1.0, green: 0.72, blue: 0.15, alpha: 1).setFill()
             NSBezierPath(ovalIn: NSRect(x: c.x - 38*k, y: c.y - 38*k, width: 76*k, height: 76*k)).fill()
