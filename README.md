@@ -24,6 +24,16 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 - Drag the bar anywhere; it snaps to the middle and the bottom when close (Settings > General).
 - Shortcuts: ⌃⌥⌘D hide/show, ⌃⌥⌘1 to ⌃⌥⌘8 switch profile.
 
+## Editing widgets
+
+Right-click (or control-click) any widget on the bar to edit it.
+
+- **Apps:** pick 1 to 4 apps. One shows big, two side by side, three or four as a grid.
+- **Stats:** one widget with rings you choose: CPU, RAM, memory used (GB), disk, battery, Wi-Fi signal.
+- **Weather:** its own city, and the source: Open-Meteo or wttr.in.
+- **Habit tracker:** tap a dot or the big circle to mark a day. Optionally give it a URL on your website that returns the days you did it, as JSON: `["2026-12-20", "2026-12-21"]` or `{"done": [...]}` (day-of-month numbers also work). It is read-only.
+- **Claude Usage:** the current 5-hour session (thick ring) and the week (thin ring). Anthropic publishes no API for plan limits, so this counts Claude Code tokens from `~/.claude/projects` on this Mac (nothing leaves your Mac) against limits you set. Tap "Use now" when Claude says you hit a limit to calibrate. Claude.ai chats and other devices are not counted.
+
 ## Notes
 
 - Now Playing reads Music and Spotify through AppleScript (macOS asks for Automation permission).

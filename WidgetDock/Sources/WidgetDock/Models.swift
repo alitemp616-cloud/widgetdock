@@ -1,4 +1,5 @@
 import AppKit
+import CoreWLAN
 import Foundation
 import IOKit.ps
 
@@ -10,7 +11,7 @@ import IOKit.ps
     }
 }
 
-// MARK: Weather (Open-Meteo: free, no key, non-commercial use only)
+// MARK: Weather (Open-Meteo or wttr.in: both free, no key; Open-Meteo is non-commercial use only)
 
 func weatherSymbol(_ code: Int) -> String {
     switch code {
@@ -27,6 +28,24 @@ func weatherSymbol(_ code: Int) -> String {
     }
 }
 
+/// wttr.in uses World Weather Online codes.
+func wwoSymbol(_ code: Int) -> String {
+    switch code {
+    case 113: return "sun.max.fill"
+    case 116: return "cloud.sun.fill"
+    case 143, 248, 260: return "cloud.fog.fill"
+    case 176, 263, 266, 293, 296, 353: return "cloud.drizzle.fill"
+    case 299, 302, 305, 308, 356, 359: return "cloud.heavyrain.fill"
+    case 179, 182, 185, 227, 230, 323...338, 350, 362...377: return "snowflake"
+    case 200, 386...395: return "cloud.bolt.rain.fill"
+    default: return "cloud.fill"
+    }
+}
+
+enum WeatherSource: String, CaseIterable { case openMeteo = "openmeteo", wttr = "wttr"
+    var name: String { self == .openMeteo ? "Open-Meteo" : "wttr.in" }
+}
+
 struct DayForecast: Identifiable { let id = UUID(); let label: String; let symbol: String; let high: Int }
 
 private struct Geo: Decodable { struct R: Decodable { let latitude, longitude: Double }; let results: [R]? }
@@ -39,15 +58,44 @@ private struct Forecast: Decodable {
 @MainActor final class WeatherModel: ObservableObject {
     @Published var temp = "--°"
     @Published var days: [DayForecast] = []
-    private var city: String { Settings.shared.weatherCity }
-    func reload() { Task { await load() } }
-
-    func start() {
-        Task { await load() }
-        poll(self, every: 1800) { m in Task { await m.load() } }
+    private var city = "", source = WeatherSource.openMeteo
+    /// Called by the tile whenever its widget settings change.
+    func configure(city: String, source: WeatherSource) {
+        guard city != self.city || source != self.source else { return }
+        self.city = city; self.source = source; Task { await load() }
     }
 
+    func reload() { Task { await load() } }
+    func start() { poll(self, every: 1800) { m in Task { await m.load() } } }
+
     private func load() async {
+        guard !city.isEmpty else { return }
+        do { if source == .wttr { try await loadWttr() } else { try await loadOpenMeteo() } } catch { /* keep last values; retry on next timer tick */ }
+    }
+
+    private struct Wttr: Decodable {
+        struct Cur: Decodable { let temp_C: String; let temp_F: String }
+        struct Hour: Decodable { let weatherCode: String }
+        struct Day: Decodable { let date: String; let maxtempC: String; let maxtempF: String; let hourly: [Hour] }
+        let current_condition: [Cur]; let weather: [Day]
+    }
+    private func loadWttr() async throws {
+        let q = city.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? city
+        let (d, _) = try await URLSession.shared.data(from: URL(string: "https://wttr.in/\(q)?format=j1")!)
+        let w = try JSONDecoder().decode(Wttr.self, from: d)
+        guard let cur = w.current_condition.first else { temp = "?"; return }
+        let f = Settings.shared.temperatureUnit == "fahrenheit"
+        temp = "\(f ? cur.temp_F : cur.temp_C)°"
+        let inFmt = DateFormatter(); inFmt.dateFormat = "yyyy-MM-dd"
+        let outFmt = DateFormatter(); outFmt.dateFormat = "EEE"
+        days = w.weather.dropFirst().prefix(3).map { day in
+            DayForecast(label: inFmt.date(from: day.date).map(outFmt.string) ?? "",
+                        symbol: wwoSymbol(Int(day.hourly.dropFirst(4).first?.weatherCode ?? "") ?? 0),
+                        high: Int(f ? day.maxtempF : day.maxtempC) ?? 0)
+        }
+    }
+
+    private func loadOpenMeteo() async throws {
         do {
             let q = city.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? city
             let (g, _) = try await URLSession.shared.data(from: URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(q)&count=1")!)
@@ -64,7 +112,7 @@ private struct Forecast: Decodable {
                             symbol: weatherSymbol(f.daily.weather_code[i]),
                             high: Int(f.daily.temperature_2m_max[i].rounded()))
             }
-        } catch { /* keep last values; retry on next timer tick */ }
+        }
     }
 }
 
@@ -197,6 +245,9 @@ enum Battery {
     func icon(_ id: String) -> NSImage? {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) }
     }
+    func name(_ id: String) -> String {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
+    }
     func open(_ id: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -205,6 +256,8 @@ enum Battery {
 
 @MainActor final class MemoryModel: ObservableObject {
     @Published var percent = 0
+    @Published var usedGB = 0.0
+    var totalGB: Double { Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824 }
     func start() { sample(); poll(self, every: 3) { $0.sample() } }
     private func sample() {
         var vm = vm_statistics64()
@@ -215,5 +268,70 @@ enum Battery {
         guard r == KERN_SUCCESS else { return }
         let used = (UInt64(vm.active_count) + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)) * UInt64(getpagesize())
         percent = min(100, Int(Double(used) / Double(ProcessInfo.processInfo.physicalMemory) * 100))
+        usedGB = Double(used) / 1_073_741_824
+    }
+}
+
+@MainActor final class DiskModel: ObservableObject {
+    @Published var percent = 0
+    @Published var usedGB = 0.0
+    func start() { sample(); poll(self, every: 60) { $0.sample() } }
+    private func sample() {
+        guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
+              let total = v.volumeTotalCapacity, total > 0, let free = v.volumeAvailableCapacityForImportantUsage else { return }
+        let used = Double(total) - Double(free)
+        percent = min(100, max(0, Int(used / Double(total) * 100))); usedGB = used / 1_073_741_824
+    }
+}
+
+/// Wi-Fi signal from CoreWLAN. The network name needs Location permission on recent macOS, so only signal and speed are shown.
+@MainActor final class WifiModel: ObservableObject {
+    @Published var quality = 0.0   // 0...1 from RSSI (-90 dBm = 0, -30 dBm = 1)
+    @Published var connected = false
+    @Published var mbps = 0
+    func start() { sample(); poll(self, every: 3) { $0.sample() } }
+    private func sample() {
+        guard let i = CWWiFiClient.shared().interface(), i.powerOn(), i.rssiValue() != 0 else { connected = false; quality = 0; mbps = 0; return }
+        connected = true; quality = min(1, max(0, Double(i.rssiValue() + 90) / 60)); mbps = Int(i.transmitRate())
+    }
+}
+
+/// Habit tracker sync: reads the days you did it from a URL on your own website (GET, JSON).
+/// Accepted: ["2026-12-20", ...], {"done": [...]} or {"days": [...]}; entries are "yyyy-MM-dd" strings or day-of-month numbers for this month.
+@MainActor final class HabitModel: ObservableObject {
+    @Published var remote = Set<String>()
+    @Published var failed = false
+    private var url = ""
+
+    static func allowed(_ s: String) -> URL? {
+        guard let u = URL(string: s.trimmingCharacters(in: .whitespaces)), let host = u.host else { return nil }
+        return u.scheme == "https" || (u.scheme == "http" && ["localhost", "127.0.0.1"].contains(host)) ? u : nil
+    }
+    func configure(url: String) {
+        guard url != self.url else { return }
+        self.url = url; remote = []; failed = false
+        Task { await fetch() }
+    }
+    func start() { poll(self, every: 900) { m in Task { await m.fetch() } } }
+
+    private func fetch() async {
+        guard !url.isEmpty else { return }
+        guard let u = Self.allowed(url) else { failed = true; return }
+        do {
+            var req = URLRequest(url: u); req.cachePolicy = .reloadIgnoringLocalCacheData; req.timeoutInterval = 15
+            let (d, _) = try await URLSession.shared.data(for: req)
+            remote = try Self.parse(d); failed = false
+        } catch { failed = true }
+    }
+
+    static func parse(_ d: Data, now: Date = Date()) throws -> Set<String> {
+        let json = try JSONSerialization.jsonObject(with: d)
+        let raw = (json as? [Any]) ?? ((json as? [String: Any]).flatMap { $0["done"] ?? $0["days"] } as? [Any]) ?? []
+        let cal = Calendar.current
+        return Set(raw.compactMap { e -> String? in
+            if let s = e as? String, s.count >= 10 { return String(s.prefix(10)) }
+            if let n = e as? Int, n >= 1, n <= 31 { let c = cal.dateComponents([.year, .month], from: now); return dayKey(c.year!, c.month!, n) }
+            return nil
+        })
     }
 }

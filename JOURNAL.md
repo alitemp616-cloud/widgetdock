@@ -42,3 +42,9 @@ Shipped: presets persist, Reset Appearance returns to Glass, selftest covers per
 Goal: Settings looked like plain Apple grey; wanted something unique, custom text boxes, and a white app icon
 Decision: one Theme.swift (aubergine background with orange/violet/teal glows, glass cards, orange-to-coral accent) and custom controls everywhere: switch, slider, text field, buttons, sidebar; windows use a transparent title bar; icon tile is white with a dark bar so it still reads
 Shipped: Settings, Widgets & Profiles and the menu popover share the look; no native Toggle/Slider/TextField/Button styles left in them (the text field still edits through a plain NSTextField, only the box is custom)
+
+## 2026-12-21 · Editable widgets, Stats, habit tracker, Claude usage
+Goal: right-click a widget to edit it (1-4 apps, combined stats, weather source, habit tracker tied to a website) and add a Claude usage widget like Pulse
+Decision: each bar widget now has its own config dictionary; the editor is a custom popover (no native context menu); CPU/Memory/Battery merged into one Stats widget (old profiles migrate); Claude usage is computed from Claude Code's local logs since there is no public plan-limit API, so limits are user-set with a "Use now" calibrate button
+Stuck → solved: first Claude log scan reads about 1 GB (6 s CPU in the background), after that each file is read from where it ended; duplicate log lines per message are de-duplicated by message id
+Shipped: Apps (1-4), Stats (CPU, RAM, memory GB, disk, battery, Wi-Fi), Weather (city + Open-Meteo or wttr.in), Habit Tracker (tap days, optional read-only website sync), Claude Usage; the Apps pane in Settings moved into the widget editor

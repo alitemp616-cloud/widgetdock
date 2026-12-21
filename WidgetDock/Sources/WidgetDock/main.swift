@@ -15,15 +15,36 @@ if CommandLine.arguments.contains("--selftest") {
     MainActor.assumeIsolated {
         let d = UserDefaults(suiteName: "widgetdock.selftest")!; d.removePersistentDomain(forName: "widgetdock.selftest")
         let s = Store(defaults: d)
-        precondition(s.profiles.count == 1 && s.active.items.count == 6)
+        precondition(s.profiles.count == 1 && s.active.items.count == 5)
         s.delete(s.activeID); precondition(s.profiles.count == 1, "last profile must stay")
         let first = s.activeID
         s.newProfile(); precondition(s.profiles.count == 2 && s.activeID != first && s.active.items.isEmpty)
-        s.add(.clock); s.add(.cpu); s.move(s.active.items[1].id, by: -1)
-        precondition(s.active.items.map(\.kind) == [.cpu, .clock])
+        s.add(.clock); s.add(.weather); s.move(s.active.items[1].id, by: -1)
+        precondition(s.active.items.map(\.kind) == [.weather, .clock])
         s.move(s.active.items[0].id, by: -1); precondition(s.active.items.count == 2, "move past the edge is a no-op")
         s.rename(s.activeID, String(repeating: "x", count: 40)); precondition(s.active.name.count == 24)
-        precondition(Store(defaults: d).active.items.map(\.kind) == [.cpu, .clock], "profiles persist")
+        precondition(Store(defaults: d).active.items.map(\.kind) == [.weather, .clock], "profiles persist")
+        // per-widget config persists; old CPU/Memory/Battery widgets fold into one Stats widget
+        let w = s.active.items[0].id; s.setConfig(w, "city", "Paris"); s.setConfig(w, "source", "wttr")
+        precondition(Store(defaults: d).active.items[0].config["city"] == "Paris", "widget config persists")
+        s.toggleDay(w, "2026-12-01"); s.toggleDay(w, "2026-12-02"); s.toggleDay(w, "2026-12-01")
+        precondition(s.item(w)?.list("done") == ["2026-12-02"], "toggling a day twice clears it")
+        let old = Store.migrated([Profile(name: "x", items: [Item(kind: .clock), Item(kind: .cpu), Item(kind: .memory), Item(kind: .nowPlaying), Item(kind: .battery)])])[0].items
+        precondition(old.map(\.kind) == [.clock, .stats, .nowPlaying] && old[1].list("metrics") == ["cpu", "ram", "battery"], "legacy widgets become one Stats widget")
+        let legacyJSON = #"[{"id":"\#(UUID().uuidString)","name":"Old","items":[{"id":"\#(UUID().uuidString)","kind":"clock"}]}]"#
+        d.set(legacyJSON.data(using: .utf8), forKey: "profiles.v1"); precondition(Store(defaults: d).active.items.first?.config == [:], "profiles saved before widget settings still load")
+        d.removeObject(forKey: "profiles.v1")
+        precondition(streak(["2026-12-20", "2026-12-19", "2026-12-17"], today: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21))!) == 2, "streak counts back from yesterday")
+        precondition(try! HabitModel.parse(Data(#"{"done":["2026-12-05T10:00:00Z", 7, "bad"]}"#.utf8), now: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21))!) == ["2026-12-05", "2026-12-07"], "habit sync formats")
+        precondition(HabitModel.allowed("http://example.com/x") == nil && HabitModel.allowed("https://example.com/x") != nil && HabitModel.allowed("http://localhost:3000/x") != nil, "sync URLs must be https")
+        precondition(wwoSymbol(113) == "sun.max.fill" && wwoSymbol(338) == "snowflake")
+        // Claude usage: parse one transcript line, then 5-hour blocks
+        let line = #"{"type":"assistant","message":{"id":"msg_01A","usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":9999,"output_tokens":30}},"requestId":"req_1","timestamp":"2026-12-20T20:36:43.920Z"}"#
+        let parsed = parseUsageLine(line)
+        precondition(parsed?.entry.tokens == 132 && parsed?.key == "01A|req_1", "cache reads are not counted")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000), n = summarize([UsageEntry(time: t0.addingTimeInterval(-9 * 3600), tokens: 5), UsageEntry(time: t0.addingTimeInterval(-3600), tokens: 10), UsageEntry(time: t0.addingTimeInterval(-60), tokens: 20)], now: t0)
+        precondition(n.sessionTokens == 30 && n.weekTokens == 35 && n.sessionEnds != nil, "5-hour block ignores older sessions")
+        precondition(summarize([UsageEntry(time: t0.addingTimeInterval(-7 * 3600), tokens: 5)], now: t0).sessionTokens == 0, "expired session shows 0")
         for _ in 0..<10 { s.newProfile() }; precondition(s.profiles.count == 8)
         let gone = s.activeID; s.delete(gone); precondition(s.activeID != gone)
 
@@ -90,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetPosition(onlyIfUnsaved: true)
         panel.orderFrontRegardless()
         if CommandLine.arguments.contains("--open-browser") { Browser.show() } // handy for testing
+        if CommandLine.arguments.contains("--usage") { ClaudeUsage.shared.start(); DispatchQueue.main.asyncAfter(deadline: .now() + 20) { print(ClaudeUsage.shared.numbers); exit(0) } } // debug
         if CommandLine.arguments.contains("--open-settings") { Windows.show("settings", title: "WidgetDock Settings", size: NSSize(width: 680, height: 480), SettingsView()) }
 
         let nc = NotificationCenter.default

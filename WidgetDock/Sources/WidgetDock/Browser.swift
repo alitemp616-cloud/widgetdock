@@ -91,7 +91,8 @@ struct BrowserView: View {
 
     private var filtered: [WidgetKind] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty ? WidgetKind.allCases : WidgetKind.allCases.filter { $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
+        let all = WidgetKind.allCases.filter(\.addable)
+        return q.isEmpty ? all : all.filter { $0.title.lowercased().contains(q) || $0.category.lowercased().contains(q) }
     }
 }
 

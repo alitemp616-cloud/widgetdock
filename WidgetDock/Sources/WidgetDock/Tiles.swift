@@ -78,7 +78,7 @@ struct BarContent: View {
                     }
                     .buttonStyle(.plain).tile(width: 140)
                 }
-                ForEach(shown) { item in view(for: item.kind) }
+                ForEach(shown) { item in view(for: item).editable(item.id) }
             }
             .padding(6)
             .background(glass(RoundedRectangle(cornerRadius: 24, style: .continuous)))
@@ -103,17 +103,16 @@ struct BarContent: View {
         .padding(3).background(glass(Capsule()))
     }
 
-    @ViewBuilder private func view(for kind: WidgetKind) -> some View {
-        switch kind {
+    @ViewBuilder private func view(for item: Item) -> some View {
+        switch item.kind {
         case .clock: ClockTile()
-        case .weather: WeatherTile()
-        case .apps: AppsTile()
-        case .cpu: CPUTile()
-        case .memory: MemoryTile()
-        case .battery: BatteryTile()
+        case .weather: WeatherTile(item: item)
+        case .apps: AppsTile(item: item)
+        case .stats, .cpu, .memory, .battery: StatsTile(item: item)
         case .nowPlaying: NowPlayingTile()
         case .dayProgress: DayProgressTile()
-        case .monthDots: MonthDotsTile()
+        case .monthDots: HabitTile(item: item)
+        case .claude: ClaudeTile(item: item)
         }
     }
 }
@@ -134,8 +133,11 @@ struct ClockTile: View {
 }
 
 struct WeatherTile: View {
+    let item: Item
     @StateObject private var model = WeatherModel()
     @ObservedObject var settings = Settings.shared
+    private var city: String { item.config["city"] ?? settings.weatherCity }
+    private var source: WeatherSource { WeatherSource(rawValue: item.config["source"] ?? "") ?? .openMeteo }
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
@@ -153,32 +155,37 @@ struct WeatherTile: View {
             }
         }
         .tile(width: 168)
-        .onAppear { model.start() }
-        .onChange(of: settings.weatherCity) { model.reload() }
+        .onAppear { model.configure(city: city, source: source); model.start() }
+        .onChange(of: city) { model.configure(city: city, source: source) }
+        .onChange(of: source) { model.configure(city: city, source: source) }
         .onChange(of: settings.units) { model.reload() }
     }
 }
 
 struct AppsTile: View {
+    let item: Item
     @StateObject private var model = AppsModel()
     @ObservedObject var settings = Settings.shared
     var body: some View {
-        let cols = [GridItem(.fixed(22), spacing: 6), GridItem(.fixed(22), spacing: 6)]
+        // One app is shown big, two side by side, three or four as a grid. Until edited, the widget uses the default apps from Settings.
+        let ids = Array((item.config["apps"] != nil ? item.list("apps") : settings.pinnedApps).prefix(Settings.maxPins))
+        let size: CGFloat = ids.count == 1 ? 36 : ids.count == 2 ? 30 : 22
+        let cols = Array(repeating: GridItem(.fixed(size), spacing: ids.count == 2 ? 10 : 6), count: ids.count <= 2 ? max(1, ids.count) : 2)
         LazyVGrid(columns: cols, spacing: 5) {
-            ForEach(settings.pinnedApps, id: \.self) { id in
+            ForEach(ids, id: \.self) { id in
                 Button { model.open(id) } label: {
                     Group {
                         if let img = model.icon(id) { Image(nsImage: img).resizable() } else { Color.gray.opacity(0.3) }
                     }
-                    .frame(width: 22, height: 22)
+                    .frame(width: size, height: size)
                     .overlay(alignment: .bottom) {
                         if model.running.contains(id) { Circle().fill(.primary).frame(width: 3, height: 3).shadow(color: .white.opacity(0.8), radius: 2).offset(y: 3) }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).accessibilityLabel(model.name(id))
             }
         }
-        .tile(width: 62)
+        .tile(width: ids.count == 1 ? 56 : ids.count == 2 ? 88 : 62)
     }
 }
 
@@ -202,28 +209,71 @@ struct Ring: View {
     }
 }
 
-struct CPUTile: View {
-    @StateObject private var model = CPUModel()
+enum Metric: String, CaseIterable, Identifiable {
+    case cpu, ram, memory, disk, battery, wifi
+    var id: String { rawValue }
+    var title: String { ["cpu": "CPU", "ram": "RAM usage", "memory": "Memory used (GB)", "disk": "Disk used", "battery": "Battery", "wifi": "Wi-Fi signal"][rawValue]! }
+    var symbol: String { ["cpu": "cpu", "ram": "memorychip", "memory": "memorychip.fill", "disk": "internaldrive", "battery": "battery.100", "wifi": "wifi"][rawValue]! }
+    var available: Bool { self == .battery ? Battery.read() != nil : true }
+}
+
+/// Several system readings in one widget; right-click to choose which.
+struct StatsTile: View {
+    let item: Item
     var body: some View {
-        Ring(fraction: Double(model.usage) / 100, color: .orange, text: "\(model.usage)", symbol: "cpu")
-            .tile(width: 56).onAppear { model.start() }
+        let chosen = Set(item.list("metrics"))
+        let metrics = Metric.allCases.filter { chosen.contains($0.rawValue) && $0.available }
+        let shown = metrics.isEmpty ? [Metric.cpu] : metrics
+        HStack(spacing: 6) { ForEach(shown) { MetricRing(metric: $0) } }
+            .tile(width: CGFloat(shown.count) * 46 + 10)
     }
 }
 
-struct MemoryTile: View {
+struct MetricRing: View {
+    let metric: Metric
+    var body: some View {
+        switch metric {
+        case .cpu: CPURing()
+        case .ram: RAMRing(gb: false)
+        case .memory: RAMRing(gb: true)
+        case .disk: DiskRing()
+        case .battery: BatteryRing()
+        case .wifi: WifiRing()
+        }
+    }
+}
+
+struct CPURing: View {
+    @StateObject private var model = CPUModel()
+    var body: some View { Ring(fraction: Double(model.usage) / 100, color: .orange, text: "\(model.usage)", symbol: "cpu").onAppear { model.start() } }
+}
+struct RAMRing: View {
+    let gb: Bool
     @StateObject private var model = MemoryModel()
     var body: some View {
-        Ring(fraction: Double(model.percent) / 100, color: .pink, text: "\(model.percent)", symbol: "memorychip")
-            .tile(width: 56).onAppear { model.start() }
+        Ring(fraction: Double(model.percent) / 100, color: gb ? .purple : .pink,
+             text: gb ? String(format: "%.0f", model.usedGB) : "\(model.percent)", symbol: "memorychip")
+            .onAppear { model.start() }
+            .accessibilityLabel(gb ? String(format: "Memory used %.1f of %.0f gigabytes", model.usedGB, model.totalGB) : "RAM usage \(model.percent) percent")
     }
 }
-
-struct BatteryTile: View {
+struct DiskRing: View {
+    @StateObject private var model = DiskModel()
+    var body: some View { Ring(fraction: Double(model.percent) / 100, color: .blue, text: "\(model.percent)", symbol: "internaldrive").onAppear { model.start() } }
+}
+struct BatteryRing: View {
     @StateObject private var model = BatteryModel()
     var body: some View {
-        Ring(fraction: Double(model.percent) / 100, color: model.percent < 20 ? .red : .mint,
-             text: "\(model.percent)", symbol: model.charging ? "bolt.fill" : nil)
-            .tile(width: 56).onAppear { model.start() }
+        Ring(fraction: Double(model.percent) / 100, color: model.percent < 20 ? .red : .mint, text: "\(model.percent)", symbol: model.charging ? "bolt.fill" : "battery.100")
+            .onAppear { model.start() }
+    }
+}
+struct WifiRing: View {
+    @StateObject private var model = WifiModel()
+    var body: some View {
+        Ring(fraction: model.quality, color: .cyan, text: model.connected ? "\(Int(model.quality * 100))" : "–", symbol: model.connected ? "wifi" : "wifi.slash")
+            .onAppear { model.start() }
+            .accessibilityLabel(model.connected ? "Wi-Fi signal \(Int(model.quality * 100)) percent, \(model.mbps) megabits per second" : "Wi-Fi off")
     }
 }
 
@@ -237,30 +287,118 @@ struct DayProgressTile: View {
     }
 }
 
-struct MonthDotsTile: View {
+func dayKey(_ y: Int, _ m: Int, _ d: Int) -> String { String(format: "%04d-%02d-%02d", y, m, d) }
+func dayKey(_ date: Date, _ cal: Calendar = .current) -> String {
+    let c = cal.dateComponents([.year, .month, .day], from: date); return dayKey(c.year!, c.month!, c.day!)
+}
+/// Consecutive done days ending today (or yesterday, if today isn't done yet).
+func streak(_ done: Set<String>, today: Date, _ cal: Calendar = .current) -> Int {
+    var n = 0, d = today
+    if !done.contains(dayKey(d, cal)) { d = cal.date(byAdding: .day, value: -1, to: d)! }
+    while done.contains(dayKey(d, cal)), n < 400 { n += 1; d = cal.date(byAdding: .day, value: -1, to: d)! }
+    return n
+}
+
+/// Habit tracker: tap a dot (or the big circle for today) to mark a day. Optionally also reads days from a URL on your website.
+struct HabitTile: View {
+    let item: Item
+    @StateObject private var model = HabitModel()
     @ObservedObject var settings = Settings.shared
     var body: some View {
         TimelineView(.periodic(from: .now, by: 3600)) { ctx in
-            let cal = Calendar.current
-            let total = cal.range(of: .day, in: .month, for: ctx.date)?.count ?? 30
-            let day = cal.component(.day, from: ctx.date)
-            VStack(alignment: .leading, spacing: 4) {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(5), spacing: 2), count: 11), spacing: 2) {
-                    ForEach(1...total, id: \.self) { i in
-                        Circle().fill(i <= day ? settings.accent(.mint) : Color.primary.opacity(0.18)).frame(width: 5, height: 5)
-                            .shadow(color: i <= day ? settings.accent(.mint).opacity(0.7) : .clear, radius: 2)
+            let cal = Calendar.current, now = ctx.date
+            let c = cal.dateComponents([.year, .month, .day], from: now)
+            let total = cal.range(of: .day, in: .month, for: now)?.count ?? 30, today = c.day!
+            let done = Set(item.list("done")).union(model.remote)
+            let key = { (d: Int) in dayKey(c.year!, c.month!, d) }
+            let doneToday = done.contains(key(today))
+            let accent = settings.accent(.mint)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Text(item.config["name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Habit").font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                        if item.config["url"]?.isEmpty == false {
+                            Image(systemName: model.failed ? "exclamationmark.triangle.fill" : "arrow.triangle.2.circlepath").font(.system(size: 8))
+                                .foregroundStyle(model.failed ? .orange : .secondary).accessibilityLabel(model.failed ? "Sync failed" : "Synced with your website")
+                        }
                     }
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(6), spacing: 2), count: 16), spacing: 2) {
+                        ForEach(1...total, id: \.self) { i in
+                            Button { Store.shared.toggleDay(item.id, key(i)) } label: {
+                                Circle().fill(done.contains(key(i)) ? accent : Color.primary.opacity(i > today ? 0.08 : 0.2)).frame(width: 6, height: 6)
+                                    .shadow(color: done.contains(key(i)) ? accent.opacity(0.7) : .clear, radius: 2).contentShape(Rectangle().inset(by: -1))
+                            }
+                            .buttonStyle(.plain).disabled(i > today)
+                            .accessibilityLabel("Day \(i)").accessibilityValue(done.contains(key(i)) ? "done" : "not done")
+                        }
+                    }
+                    Text("\(streak(done, today: now))-day streak").font(.system(size: 9)).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Text(ctx.date.formatted(.dateTime.month(.abbreviated).year())).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(day * 100 / total)%").fontWeight(.semibold)
+                Button { Store.shared.toggleDay(item.id, key(today)) } label: {
+                    Image(systemName: doneToday ? "checkmark.circle.fill" : "circle").font(.system(size: 26, weight: .light))
+                        .foregroundStyle(doneToday ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                        .shadow(color: doneToday ? accent.opacity(0.6) : .clear, radius: 4)
                 }
-                .font(.system(size: 9))
+                .buttonStyle(.plain).accessibilityLabel("Mark today").accessibilityValue(doneToday ? "done" : "not done")
             }
             .padding(.horizontal, 10)
         }
-        .tile(width: 110)
+        .tile(width: 200)
+        .onAppear { model.configure(url: item.config["url"] ?? ""); model.start() }
+        .onChange(of: item.config["url"]) { model.configure(url: item.config["url"] ?? "") }
+    }
+}
+
+/// Eight-ray burst for the Claude widget (a generic asterisk, not the official logo).
+struct Burst: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path(); let c = CGPoint(x: r.midX, y: r.midY), R = min(r.width, r.height) / 2
+        for i in 0..<8 {
+            let a = Double(i) * .pi / 4
+            p.move(to: CGPoint(x: c.x + cos(a) * R * 0.28, y: c.y + sin(a) * R * 0.28))
+            p.addLine(to: CGPoint(x: c.x + cos(a) * R, y: c.y + sin(a) * R))
+        }
+        return p
+    }
+}
+
+/// Claude usage: thick ring = current 5-hour session, thin outer ring = this week, against limits you set (right-click).
+struct ClaudeTile: View {
+    let item: Item
+    @ObservedObject var usage = ClaudeUsage.shared
+    private let gold = Color(red: 0.86, green: 0.68, blue: 0.27)
+    private func limit(_ key: String, _ def: Double) -> Double { max(0.1, Double(item.config[key] ?? "") ?? def) * 1_000_000 }
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+            let n = usage.numbers
+            let f5 = min(1, Double(n.sessionTokens) / limit("limit5", 5)), fw = min(1, Double(n.weekTokens) / limit("limitWeek", 40))
+            let hot = f5 >= 0.85 ? Theme.coral : gold
+            HStack(spacing: 9) {
+                ZStack {
+                    Circle().stroke(gold.opacity(0.15), lineWidth: 2.5)
+                    Circle().trim(from: 0, to: max(0.01, fw)).stroke(gold.opacity(0.6), style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Circle().inset(by: 5).stroke(hot.opacity(0.2), lineWidth: 5)
+                    Circle().inset(by: 5).trim(from: 0, to: max(0.01, f5)).stroke(hot, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90)).shadow(color: hot.opacity(0.55), radius: 3)
+                    Burst().stroke(.primary.opacity(0.85), style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 14, height: 14)
+                }
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(n.hasData ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
+                    Text(n.sessionEnds.map { "resets in " + remaining($0, from: ctx.date) } ?? (n.hasData ? "no active session" : "no Claude Code data"))
+                        .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                    Text("week \(Int(fw * 100))%").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Claude usage: session \(Int(f5 * 100)) percent, week \(Int(fw * 100)) percent")
+        }
+        .tile(width: 146)
+        .onAppear { usage.start() }
+    }
+    private func remaining(_ end: Date, from now: Date) -> String {
+        let m = max(0, Int(end.timeIntervalSince(now) / 60)); return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }
 }
 

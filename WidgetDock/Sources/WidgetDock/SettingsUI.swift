@@ -53,10 +53,10 @@ struct Segmented<T: Hashable>: View {
 }
 
 enum Pane: String, CaseIterable, Identifiable {
-    case general = "General", appearance = "Appearance", apps = "Apps", shortcuts = "Shortcuts"
+    case general = "General", appearance = "Appearance", shortcuts = "Shortcuts"
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .general: "gearshape"; case .appearance: "paintbrush"; case .apps: "square.grid.2x2"; case .shortcuts: "command" }
+        switch self { case .general: "gearshape"; case .appearance: "paintbrush"; case .shortcuts: "command" }
     }
 }
 
@@ -85,7 +85,6 @@ struct SettingsView: View {
                         switch pane {
                         case .general: GeneralPane()
                         case .appearance: AppearancePane()
-                        case .apps: AppsPane()
                         case .shortcuts: ShortcutsPane()
                         }
                     }
@@ -115,7 +114,7 @@ struct GeneralPane: View {
         row("Launch at login") {
             ThemedToggle(label: "Launch at login", isOn: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.enabled }))
         }
-        row("Weather city", hint: "Press Return to apply. The bar shows ? if the city can't be found.") {
+        row("Default weather city", hint: "Used by new Weather widgets. Right-click a widget on the bar to set its own city, source and apps.") {
             ThemedField(placeholder: "City", text: $city, symbol: "magnifyingglass") { settings.weatherCity = city.trimmingCharacters(in: .whitespaces) }.frame(width: 210)
         }
         row("Temperature") {
@@ -184,58 +183,6 @@ func installedApps() -> [InstalledApp] {
         }
     }
     return byID.map { InstalledApp(id: $0.key, name: $0.value) }.sorted { $0.name.lowercased() < $1.name.lowercased() }
-}
-
-struct AppsPane: View {
-    @ObservedObject var settings = Settings.shared
-    @State private var apps: [InstalledApp] = []
-    @State private var query = ""
-
-    private func name(_ id: String) -> String { apps.first { $0.id == id }?.name ?? id }
-    private func icon(_ id: String) -> NSImage? {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) }
-    }
-    private var matches: [InstalledApp] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return apps.filter { !settings.pinnedApps.contains($0.id) && (q.isEmpty || $0.name.lowercased().contains(q)) }
-    }
-
-    var body: some View {
-        Text("The Apps widget shows up to \(Settings.maxPins) pinned apps.").foregroundStyle(.secondary)
-        VStack(spacing: 0) {
-            ForEach(settings.pinnedApps, id: \.self) { id in
-                HStack {
-                    if let i = icon(id) { Image(nsImage: i).resizable().frame(width: 22, height: 22) }
-                    Text(name(id))
-                    Spacer()
-                    IconButton(symbol: "chevron.up", label: "Move \(name(id)) up") { settings.movePin(id, by: -1) }
-                    IconButton(symbol: "chevron.down", label: "Move \(name(id)) down") { settings.movePin(id, by: 1) }
-                    IconButton(symbol: "xmark", label: "Unpin \(name(id))") { settings.unpin(id) }
-                }
-                .padding(8)
-            }
-        }
-        .card()
-        Text("Add an app").font(.system(size: 15, weight: .bold)).padding(.top, 6)
-        ThemedField(placeholder: "Search apps", text: $query, symbol: "magnifyingglass")
-        if settings.pinnedApps.count >= Settings.maxPins {
-            Text("Unpin an app to add another.").font(.caption).foregroundStyle(.secondary)
-        }
-        LazyVStack(spacing: 0) {
-            ForEach(matches.prefix(40)) { app in
-                Button { settings.pin(app.id) } label: {
-                    HStack {
-                        if let i = icon(app.id) { Image(nsImage: i).resizable().frame(width: 20, height: 20) }
-                        Text(app.name); Spacer(); Image(systemName: "pin")
-                    }
-                    .padding(8).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).disabled(settings.pinnedApps.count >= Settings.maxPins)
-                .accessibilityLabel("Pin \(app.name)")
-            }
-        }
-        .task { apps = await Task.detached { installedApps() }.value }
-    }
 }
 
 struct ShortcutsPane: View {
