@@ -58,7 +58,7 @@ enum Pane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @ObservedObject var settings = Settings.shared
-    @State private var pane = Pane.general
+    @State private var pane = CommandLine.arguments.contains("--appearance") ? Pane.appearance : .general // test flag
 
     var body: some View {
         HStack(spacing: 0) {
@@ -123,12 +123,42 @@ struct GeneralPane: View {
     }
 }
 
+/// One selectable preset: a small preview of the plate and its tint, with the name underneath.
+struct PresetCard: View {
+    let preset: Preset
+    @Binding var selection: Preset
+    var body: some View {
+        let on = preset == selection
+        Button { selection = preset } label: {
+            VStack(spacing: 4) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(preset.frosted ? Color(white: 0.12) : Color(white: 0.09))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(LinearGradient(colors: preset.tint.map { $0.opacity(0.55 * preset.strength) }, startPoint: .topLeading, endPoint: .bottomTrailing)))
+                    .overlay(HStack(spacing: 3) {
+                        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.white.opacity(0.18 * preset.gloss + 0.04)) }
+                    }.padding(7))
+                    .frame(width: 68, height: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(on ? Color.accentColor : .white.opacity(0.15), lineWidth: on ? 2 : 1))
+                Text(preset.name).font(.system(size: 11, weight: on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(preset.name) style").accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 struct AppearancePane: View {
     @ObservedObject var settings = Settings.shared
     var body: some View {
         row("Size  \(Int(settings.scale * 100))%") { Slider(value: $settings.scale, in: 0.7...1.4).frame(width: 220) }
         row("Spacing  \(Int(settings.spacing)) pt") { Slider(value: $settings.spacing, in: 2...14, step: 1).frame(width: 220) }
-        row("Style") { Segmented(options: [(Tone.auto, "Auto"), (.dark, "Dark"), (.light, "Light")], selection: $settings.tone) }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Style")
+            HStack(spacing: 8) { ForEach(Preset.allCases) { PresetCard(preset: $0, selection: $settings.preset) } }
+        }
+        row("Light or dark") { Segmented(options: [(Tone.auto, "Auto"), (.dark, "Dark"), (.light, "Light")], selection: $settings.tone) }
         row("Widget colors") { Segmented(options: [(false, "Colorful"), (true, "Monochrome")], selection: $settings.monochrome) }
         row("Tile backgrounds") { Toggle("Tile backgrounds", isOn: $settings.tileBackgrounds).labelsHidden() }
         Button("Reset Appearance") { settings.resetAppearance() }

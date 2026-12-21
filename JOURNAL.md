@@ -32,3 +32,8 @@ Goal: app icon, menu bar icon, and a less plain look (user shared another app as
 Decision: frosted-glass plate with a warm-to-cool tint, glossy gradient tiles, glowing rings, rounded numerals; made in SwiftUI only, no extra assets
 Stuck → solved: menu bar icon exists but a menu bar manager (Thaw) hides new items, so the user must Cmd-drag it out of the hidden section; shadow bigger than the 14pt panel margin got clipped, now 8pt
 Shipped: AppIcon.icns (make-icon.swift), template menu bar glyph, glass bar, reinstalled in /Applications
+
+## 2026-12-21 · Style presets
+Goal: let the user pick a look for the bar
+Decision: five presets (Glass, Ember, Aurora, Midnight, Plain) as one enum holding tint, darkness, gloss and an optional ring color; picked with custom preview cards in Settings > Appearance (no native dropdown); the old Style row became "Light or dark"
+Shipped: presets persist, Reset Appearance returns to Glass, selftest covers persistence, bad values and the red low-battery exception

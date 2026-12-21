@@ -29,6 +29,9 @@ if CommandLine.arguments.contains("--selftest") {
 
         let st = Settings(defaults: d)
         precondition(st.scale == 1 && st.pinnedApps == Settings.defaultPins && st.snap)
+        precondition(st.preset == .glass); st.preset = .ember; precondition(Settings(defaults: d).preset == .ember, "preset persists")
+        d.set("nonsense", forKey: "preset"); precondition(Settings(defaults: d).preset == .glass, "unknown preset falls back")
+        precondition(st.accent(.blue) == .orange && st.accent(.red) == .red, "ember tints rings, low battery stays red"); st.resetAppearance(); precondition(st.preset == .glass)
         st.scale = 5; precondition(st.scale == 1.4); st.scale = 0; precondition(st.scale == 0.7)
         st.spacing = -3; precondition(st.spacing == 2)
         st.unpin("com.apple.mail"); st.pin("com.apple.Safari"); precondition(st.pinnedApps.count == 3, "no duplicate pins")

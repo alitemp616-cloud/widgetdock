@@ -12,9 +12,9 @@ struct TileStyle: ViewModifier {
         let dark = scheme == .dark
         let on = settings.tileBackgrounds
         content.frame(width: width, height: 56)
-            .background(shape.fill(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.16 : 0.6) : 0), .white.opacity(on ? (dark ? 0.04 : 0.2) : 0)],
+            .background(shape.fill(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.16 : 0.6) * settings.preset.gloss : 0), .white.opacity(on ? (dark ? 0.04 : 0.2) * settings.preset.gloss : 0)],
                                                   startPoint: .top, endPoint: .bottom)))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.32 : 0.9) : 0), .white.opacity(on ? 0.03 : 0)],
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.32 : 0.9) * settings.preset.gloss : 0), .white.opacity(on ? 0.03 : 0)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
     }
 }
@@ -52,11 +52,16 @@ struct BarContent: View {
 
     /// Frosted glass with a warm (top left) to cool (bottom right) tint and a bright, fading edge.
     private func glass<S: InsettableShape>(_ shape: S) -> some View {
-        ZStack {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(Color.black.opacity(dark ? 0.42 : 0))
-            shape.fill(LinearGradient(colors: [.orange.opacity(dark ? 0.34 : 0.2), .purple.opacity(dark ? 0.14 : 0.08), .teal.opacity(dark ? 0.30 : 0.18)],
-                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+        let p = settings.preset, k = p.strength * (dark ? 1 : 0.6), t = p.tint
+        return ZStack {
+            if p.frosted {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color.black.opacity(dark ? p.base : 0))
+                shape.fill(LinearGradient(colors: [t[0].opacity(0.34 * k), t[1].opacity(0.14 * k), t[2].opacity(0.30 * k)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            } else {
+                shape.fill(dark ? Color(white: 0.09) : Color(white: 0.97))
+            }
         }
         .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.45 : 0.9), .white.opacity(0.05), .white.opacity(dark ? 0.18 : 0.4)],
                                                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
