@@ -50,13 +50,18 @@ struct ItemEditorView: View {
             if let item = store.item(id) {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Edit \(item.kind.title)", systemImage: item.kind.symbol).font(.system(size: 16, weight: .heavy))
+                    if item.kind.sizes.count > 1 {
+                        EditorSection(title: "Size", hint: "S is a square block; larger sizes are wider and show more.") {
+                            Segmented(options: item.kind.sizes.map { ($0, $0.label) }, selection: Binding(get: { item.size }, set: { Store.shared.setConfig(id, "size", $0.rawValue) }))
+                        }
+                    }
                     switch item.kind {
                     case .apps: AppsEditor(id: id)
                     case .stats, .cpu, .memory, .battery: StatsEditor(id: id)
                     case .weather: WeatherEditor(id: id)
                     case .monthDots: HabitEditor(id: id)
                     case .claude: ClaudeEditor(id: id)
-                    case .clock, .nowPlaying, .dayProgress, .volume, .brightness: Text("Nothing to set for this widget.").font(.caption).foregroundStyle(.secondary)
+                    case .clock, .nowPlaying, .dayProgress, .volume, .brightness: EmptyView()
                     }
                     HStack {
                         GlowButton(title: "Remove from bar", symbol: "trash", destructive: true) { store.remove(id); close() }

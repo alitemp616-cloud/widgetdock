@@ -105,32 +105,33 @@ struct BarContent: View {
 
     @ViewBuilder private func view(for item: Item) -> some View {
         switch item.kind {
-        case .clock: ClockTile()
+        case .clock: ClockTile(size: item.size)
         case .weather: WeatherTile(item: item)
         case .apps: AppsTile(item: item)
         case .stats, .cpu, .memory, .battery: StatsTile(item: item)
-        case .nowPlaying: NowPlayingTile()
-        case .dayProgress: DayProgressTile()
+        case .nowPlaying: NowPlayingTile(size: item.size)
+        case .dayProgress: DayProgressTile(size: item.size)
         case .monthDots: HabitTile(item: item)
         case .claude: ClaudeTile(item: item)
-        case .volume: VolumeTile()
-        case .brightness: BrightnessTile()
+        case .volume: VolumeTile(size: item.size)
+        case .brightness: BrightnessTile(size: item.size)
         }
     }
 }
 
 struct ClockTile: View {
+    let size: WidgetSize
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             VStack(spacing: 1) {
-                Text(ctx.date.formatted(.dateTime.hour().minute()))
-                    .font(.system(size: 24, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1)
-                Text(ctx.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                Text(ctx.date.formatted(size == .s ? .dateTime.hour(.defaultDigits(amPM: .omitted)).minute() : .dateTime.hour().minute()))
+                    .font(.system(size: size == .s ? 17 : size == .l ? 32 : 24, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1)
+                Text(ctx.date.formatted(size == .s ? .dateTime.weekday(.abbreviated).day() : size == .l ? .dateTime.weekday(.wide).month(.wide).day() : .dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                    .font(.system(size: size == .l ? 11 : 9)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 6)
         }
-        .tile(width: 92)
+        .tile(width: size == .s ? 56 : size == .l ? 170 : 92)
     }
 }
 
@@ -141,6 +142,13 @@ struct WeatherTile: View {
     private var city: String { item.config["city"] ?? settings.weatherCity }
     private var source: WeatherSource { WeatherSource(rawValue: item.config["source"] ?? "") ?? .openMeteo }
     var body: some View {
+        Group {
+        if item.size == .s {
+            VStack(spacing: 1) {
+                Text(model.temp).font(.system(size: 22, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1)
+                Text(city).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1)
+            }.padding(.horizontal, 4)
+        } else {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.temp).font(.system(size: 24, weight: .bold))
@@ -156,7 +164,8 @@ struct WeatherTile: View {
                 }
             }
         }
-        .tile(width: 168)
+        }}
+        .tile(width: item.size == .s ? 56 : 168)
         .onAppear { model.configure(city: city, source: source); model.start() }
         .onChange(of: city) { model.configure(city: city, source: source) }
         .onChange(of: source) { model.configure(city: city, source: source) }
@@ -168,26 +177,42 @@ struct AppsTile: View {
     let item: Item
     @StateObject private var model = AppsModel()
     @ObservedObject var settings = Settings.shared
-    var body: some View {
-        // One app is shown big, two side by side, three or four as a grid. Until edited, the widget uses the default apps from Settings.
-        let ids = Array((item.config["apps"] != nil ? item.list("apps") : settings.pinnedApps).prefix(Settings.maxPins))
-        let size: CGFloat = ids.count == 1 ? 36 : ids.count == 2 ? 30 : 22
-        let cols = Array(repeating: GridItem(.fixed(size), spacing: ids.count == 2 ? 10 : 6), count: ids.count <= 2 ? max(1, ids.count) : 2)
-        LazyVGrid(columns: cols, spacing: 5) {
-            ForEach(ids, id: \.self) { id in
-                Button { model.open(id) } label: {
-                    Group {
-                        if let img = model.icon(id) { Image(nsImage: img).resizable() } else { Color.gray.opacity(0.3) }
-                    }
-                    .frame(width: size, height: size)
+
+    private func button(_ id: String, _ side: CGFloat, names: Bool = false) -> some View {
+        Button { model.open(id) } label: {
+            VStack(spacing: 1) {
+                Group { if let img = model.icon(id) { Image(nsImage: img).resizable() } else { Color.gray.opacity(0.3) } }
+                    .frame(width: side, height: side)
                     .overlay(alignment: .bottom) {
                         if model.running.contains(id) { Circle().fill(.primary).frame(width: 3, height: 3).shadow(color: .white.opacity(0.8), radius: 2).offset(y: 3) }
                     }
-                }
-                .buttonStyle(.plain).accessibilityLabel(model.name(id))
+                if names { Text(model.name(id)).font(.system(size: 8)).lineLimit(1).frame(width: 52) }
             }
         }
-        .tile(width: ids.count == 1 ? 56 : ids.count == 2 ? 88 : 62)
+        .buttonStyle(.plain).accessibilityLabel(model.name(id))
+    }
+
+    var body: some View {
+        // Until edited, the widget uses the default apps from Settings.
+        let ids = Array((item.config["apps"] != nil ? item.list("apps") : settings.pinnedApps).prefix(Settings.maxPins))
+        let n = max(1, ids.count)
+        switch item.size {
+        case .s: // a square block: one big app, two side by side, three or four as a 2 x 2 grid
+            Group {
+                if ids.count == 1 { button(ids[0], 36) }
+                else if ids.count == 2 { HStack(spacing: 4) { ForEach(ids, id: \.self) { button($0, 24) } } }
+                else { LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 6), count: 2), spacing: 5) { ForEach(ids, id: \.self) { button($0, 22) } } }
+            }.tile(width: 56)
+        case .m: // all side by side
+            HStack(spacing: 8) {
+                ForEach(ids, id: \.self) { button($0, 34) }
+                if ids.count == 1 { Text(model.name(ids[0])).font(.system(size: 12, weight: .semibold)).lineLimit(1) }
+            }
+            .tile(width: ids.count == 1 ? 120 : CGFloat(n) * 42 + 12)
+        default: // with names
+            HStack(spacing: 6) { ForEach(ids, id: \.self) { button($0, 30, names: true) } }
+                .tile(width: max(90, CGFloat(n) * 58 + 8))
+        }
     }
 }
 
@@ -215,19 +240,31 @@ enum Metric: String, CaseIterable, Identifiable {
     case cpu, ram, memory, disk, battery, wifi
     var id: String { rawValue }
     var title: String { ["cpu": "CPU", "ram": "RAM usage", "memory": "Memory used (GB)", "disk": "Disk used", "battery": "Battery", "wifi": "Wi-Fi signal"][rawValue]! }
+    var short: String { ["cpu": "CPU", "ram": "RAM", "memory": "Memory", "disk": "Disk", "battery": "Battery", "wifi": "Wi-Fi"][rawValue]! }
     var symbol: String { ["cpu": "cpu", "ram": "memorychip", "memory": "memorychip.fill", "disk": "internaldrive", "battery": "battery.100", "wifi": "wifi"][rawValue]! }
     var available: Bool { self == .battery ? Battery.read() != nil : true }
 }
 
-/// Several system readings in one widget; right-click to choose which.
+/// Several system readings in one widget; right-click to choose which and how big.
 struct StatsTile: View {
     let item: Item
     var body: some View {
         let chosen = Set(item.list("metrics"))
         let metrics = Metric.allCases.filter { chosen.contains($0.rawValue) && $0.available }
         let shown = metrics.isEmpty ? [Metric.cpu] : metrics
-        HStack(spacing: 6) { ForEach(shown) { MetricRing(metric: $0) } }
-            .tile(width: CGFloat(shown.count) * 46 + 10)
+        let n = CGFloat(shown.count)
+        switch item.size {
+        case .s: // a square: one ring, or up to four small ones
+            Group {
+                if shown.count == 1 { MetricRing(metric: shown[0]) }
+                else { LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 4), count: 2), spacing: 4) { ForEach(shown.prefix(4)) { MetricRing(metric: $0).scaleEffect(0.55).frame(width: 22, height: 22) } } }
+            }.tile(width: 56)
+        case .m: HStack(spacing: 6) { ForEach(shown) { MetricRing(metric: $0) } }.tile(width: n * 46 + 10)
+        default:
+            HStack(spacing: 8) {
+                ForEach(shown) { m in HStack(spacing: 4) { MetricRing(metric: m); Text(m.short).font(.system(size: 10, weight: .semibold)).lineLimit(1) } }
+            }.tile(width: n * 90 + 10)
+        }
     }
 }
 
@@ -280,12 +317,22 @@ struct WifiRing: View {
 }
 
 struct DayProgressTile: View {
+    let size: WidgetSize
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             let f = ctx.date.timeIntervalSince(Calendar.current.startOfDay(for: ctx.date)) / 86400
-            Ring(fraction: f, color: .yellow, text: "\(Int(f * 100))", symbol: "sun.max.fill")
+            let left = max(0, Int((1 - f) * 24 * 60)), ring = Ring(fraction: f, color: .yellow, text: "\(Int(f * 100))", symbol: "sun.max.fill")
+            if size == .s { ring } else {
+                HStack(spacing: 8) {
+                    ring
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Today").font(.system(size: 12, weight: .semibold))
+                        Text("\(left / 60)h \(left % 60)m left").font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
-        .tile(width: 56)
+        .tile(width: size == .s ? 56 : 128)
     }
 }
 
@@ -316,6 +363,17 @@ struct HabitTile: View {
             let key = { (d: Int) in dayKey(c.year!, c.month!, d) }
             let doneToday = done.contains(key(today))
             let accent = settings.accent(.mint)
+            if item.size == .s {
+                Button { Store.shared.toggleDay(item.id, key(today)) } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: doneToday ? "checkmark.circle.fill" : "circle").font(.system(size: 28, weight: .light))
+                            .foregroundStyle(doneToday ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary)).shadow(color: doneToday ? accent.opacity(0.6) : .clear, radius: 4)
+                        Text("\(streak(done, today: now))d").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Mark today").accessibilityValue(doneToday ? "done" : "not done")
+            } else {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
@@ -345,8 +403,9 @@ struct HabitTile: View {
                 .buttonStyle(.plain).accessibilityLabel("Mark today").accessibilityValue(doneToday ? "done" : "not done")
             }
             .padding(.horizontal, 10)
+            }
         }
-        .tile(width: 200)
+        .tile(width: item.size == .s ? 56 : 200)
         .onAppear { sync(); model.start() }
         .onChange(of: item.config["url"]) { sync() }
         .onChange(of: item.config["sync"]) { sync() }
@@ -372,34 +431,60 @@ struct ClaudeTile: View {
     @ObservedObject var usage = ClaudeUsage.shared
     private let gold = Color(red: 0.86, green: 0.68, blue: 0.27)
     private func limit(_ key: String, _ def: Double) -> Double { max(0.1, Double(item.config[key] ?? "") ?? def) * 1_000_000 }
+
+    private func ring(_ f5: Double, _ fw: Double, _ hot: Color, center: some View) -> some View {
+        ZStack {
+            Circle().stroke(gold.opacity(0.15), lineWidth: 2.5)
+            Circle().trim(from: 0, to: max(0.01, fw)).stroke(gold.opacity(0.6), style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+            Circle().inset(by: 5).stroke(hot.opacity(0.2), lineWidth: 5)
+            Circle().inset(by: 5).trim(from: 0, to: max(0.01, f5)).stroke(hot, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(-90)).shadow(color: hot.opacity(0.55), radius: 3)
+            center
+        }
+        .frame(width: 44, height: 44)
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             let n = usage.numbers, live = usage.live
             let f5 = live?.five ?? min(1, Double(n.sessionTokens) / limit("limit5", 5)), fw = live?.week ?? min(1, Double(n.weekTokens) / limit("limitWeek", 40))
             let reset = live != nil ? live?.fiveReset : n.sessionEnds
+            let has = n.hasData || live != nil
             let hot = f5 >= 0.85 ? Theme.coral : gold
-            HStack(spacing: 9) {
-                ZStack {
-                    Circle().stroke(gold.opacity(0.15), lineWidth: 2.5)
-                    Circle().trim(from: 0, to: max(0.01, fw)).stroke(gold.opacity(0.6), style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
-                    Circle().inset(by: 5).stroke(hot.opacity(0.2), lineWidth: 5)
-                    Circle().inset(by: 5).trim(from: 0, to: max(0.01, f5)).stroke(hot, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90)).shadow(color: hot.opacity(0.55), radius: 3)
-                    Burst().stroke(.primary.opacity(0.85), style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 14, height: 14)
-                }
-                .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(n.hasData || live != nil ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
-                    Text(reset.map { "resets in " + remaining($0, from: ctx.date) } ?? (n.hasData || live != nil ? "no active session" : "no Claude Code data"))
-                        .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
-                    Text("week \(Int(fw * 100))%").font(.system(size: 9)).foregroundStyle(.secondary)
+            let burst = Burst().stroke(.primary.opacity(0.85), style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 14, height: 14)
+            let resetText = reset.map { "resets in " + remaining($0, from: ctx.date) } ?? (has ? "no active session" : "no Claude Code data")
+            Group {
+                switch item.size {
+                case .s: ring(f5, fw, hot, center: Text(has ? "\(Int(f5 * 100))" : "–").font(.system(size: 13, weight: .bold)))
+                case .m:
+                    HStack(spacing: 9) {
+                        ring(f5, fw, hot, center: burst)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(has ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
+                            Text(resetText).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                            Text("week \(Int(fw * 100))%").font(.system(size: 9)).foregroundStyle(.secondary)
+                        }
+                    }
+                default:
+                    HStack(spacing: 12) {
+                        ring(f5, fw, hot, center: burst)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("5-hour").font(.system(size: 9)).foregroundStyle(.secondary)
+                            Text(has ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
+                            Text(resetText).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Week").font(.system(size: 9)).foregroundStyle(.secondary)
+                            Text("\(Int(fw * 100))%").font(.system(size: 21, weight: .bold)).foregroundStyle(gold)
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, item.size == .s ? 0 : 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Claude usage: session \(Int(f5 * 100)) percent, week \(Int(fw * 100)) percent")
         }
-        .tile(width: 146)
+        .tile(width: item.size == .s ? 56 : item.size == .m ? 146 : 236)
         .onAppear { usage.start() }
     }
     private func remaining(_ end: Date, from now: Date) -> String {
@@ -408,35 +493,49 @@ struct ClaudeTile: View {
 }
 
 struct NowPlayingTile: View {
+    let size: WidgetSize
     @StateObject private var model = NowPlayingModel()
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             HStack(spacing: 8) {
-                art
-                if let t = model.track {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title.isEmpty ? t.app : t.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                        Text(t.artist.isEmpty || t.title.isEmpty ? t.app : "\(t.artist) · \(t.app)").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                        ProgressView(value: t.duration > 0 ? t.position(at: ctx.date) / t.duration : 0).progressViewStyle(.linear).tint(.primary)
-                            .scaleEffect(y: 0.6)
+                if size == .s { art.overlay { smallToggle } }
+                else { art }
+                if size != .s, let t = model.track {
+                    if size != .m {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.title.isEmpty ? t.app : t.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            Text(t.artist.isEmpty || t.title.isEmpty ? t.app : "\(t.artist) · \(t.app)").font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                            ProgressView(value: t.duration > 0 ? t.position(at: ctx.date) / t.duration : 0).progressViewStyle(.linear).tint(.primary)
+                                .scaleEffect(y: 0.6)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 0) {
-                        control("backward.fill", 11, "Previous track") { model.send("prev") }
-                        control("gobackward.10", 14, "Back 10 seconds") { model.send("skip -10") }
+                        if size == .xl { control("backward.fill", 11, "Previous track") { model.send("prev") }
+                            control("gobackward.10", 14, "Back 10 seconds") { model.send("skip -10") } }
+                        if size == .l { control("backward.fill", 11, "Previous track") { model.send("prev") } }
                         control(t.playing ? "pause.fill" : "play.fill", 16, t.playing ? "Pause" : "Play") { model.send("toggle") }
-                        control("goforward.10", 14, "Forward 10 seconds") { model.send("skip 10") }
+                        if size == .xl { control("goforward.10", 14, "Forward 10 seconds") { model.send("skip 10") } }
                         control("forward.fill", 11, "Next track") { model.send("next") }
                     }
-                } else {
+                } else if size != .s {
                     Text(model.unavailable ? "Now Playing isn't available" : "Not playing").font(.system(size: 11)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .padding(.horizontal, 8)
-        .tile(width: 350)
+        .padding(.horizontal, size == .s ? 0 : 8)
+        .tile(width: [WidgetSize.s: 56, .m: 118, .l: 240, .xl: 350][size]!)
         .onAppear { model.start() }
+    }
+
+    /// Small: tap the artwork to play or pause.
+    private var smallToggle: some View {
+        Button { model.send("toggle") } label: {
+            Image(systemName: model.track?.playing == true ? "pause.fill" : "play.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(Color.black.opacity(model.track == nil ? 0 : 0.35)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(model.track == nil).accessibilityLabel(model.track?.playing == true ? "Pause" : "Play")
     }
 
     private var art: some View {
@@ -459,28 +558,29 @@ struct NowPlayingTile: View {
 
 /// Icon + slider + number, shared by the volume and brightness widgets.
 struct LevelTile: View {
-    let symbol: String, label: String
+    let symbol: String, label: String, size: WidgetSize
     @Binding var level: Double
     var iconAction: (() -> Void)?
     var body: some View {
         HStack(spacing: 8) {
             Button { iconAction?() } label: { Image(systemName: symbol).font(.system(size: 15)).frame(width: 24, height: 28).contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityLabel(iconAction == nil ? label : "Mute")
-            ThemedSlider(label: label, value: $level, range: 0...1, focusRing: false).frame(width: 96)
+            ThemedSlider(label: label, value: $level, range: 0...1, focusRing: false).frame(width: size == .l ? 164 : 96)
             Text("\(Int((level * 100).rounded()))").font(.system(size: 13, weight: .bold)).frame(width: 28, alignment: .trailing)
         }
         .padding(.horizontal, 10)
-        .tile(width: 192)
+        .tile(width: size == .l ? 260 : 192)
     }
 }
 
 struct VolumeTile: View {
+    let size: WidgetSize
     @StateObject private var model = VolumeModel()
     var body: some View {
         let symbol = model.muted || model.level == 0 ? "speaker.slash.fill" : model.level < 0.34 ? "speaker.wave.1.fill" : model.level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
         Group {
             if model.available {
-                LevelTile(symbol: symbol, label: "Volume", level: Binding(get: { model.muted ? 0 : model.level }, set: { model.set($0) }), iconAction: model.toggleMute)
+                LevelTile(symbol: symbol, label: "Volume", size: size, level: Binding(get: { model.muted ? 0 : model.level }, set: { model.set($0) }), iconAction: model.toggleMute)
             } else {
                 Text("No volume control for this output").font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 8).tile(width: 192)
             }
@@ -490,9 +590,10 @@ struct VolumeTile: View {
 }
 
 struct BrightnessTile: View {
+    let size: WidgetSize
     @StateObject private var model = BrightnessModel()
     var body: some View {
-        LevelTile(symbol: model.level < 0.4 ? "sun.min.fill" : "sun.max.fill", label: "Brightness", level: Binding(get: { model.level }, set: { model.set($0) }))
+        LevelTile(symbol: model.level < 0.4 ? "sun.min.fill" : "sun.max.fill", label: "Brightness", size: size, level: Binding(get: { model.level }, set: { model.set($0) }))
             .onAppear { model.start() }
     }
 }

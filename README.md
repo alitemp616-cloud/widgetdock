@@ -28,7 +28,8 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 
 Right-click (or control-click) any widget on the bar to edit it.
 
-- **Apps:** pick 1 to 4 apps. One shows big, two side by side, three or four as a grid.
+- **Size:** every widget has sizes, like Apple's: **S** is a square block, **M**, **L** and **XL** are wider and show more. Apps: S is a square (one big app, two side by side, or a 2 x 2 grid), M puts them all side by side, L adds names. Stats: S is a square of small rings, M a row of rings, L adds labels. Claude Usage: S is just the ring, L shows the 5-hour and weekly numbers. Now Playing: S is the artwork (tap to play/pause), M adds play/pause and next, L adds the title, progress and previous, XL has all five controls. Widgets that only make sense wide (Volume, Brightness) offer M and L.
+- **Apps:** pick 1 to 4 apps.
 - **Stats:** one widget with rings you choose: CPU, RAM, memory used (GB), disk, battery, Wi-Fi signal.
 - **Weather:** its own city, and the source: Open-Meteo or wttr.in.
 - **Habit tracker:** tap a dot or the big circle to mark a day. Optionally give it a URL on your website that returns the days you did it, as JSON: `["2026-12-20", "2026-12-21"]` or `{"done": [...]}` (day-of-month numbers also work). It is read-only.

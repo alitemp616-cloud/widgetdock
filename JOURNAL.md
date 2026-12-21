@@ -78,3 +78,9 @@ Goal: Finder and Claude weren't offered in the Apps widget's picker
 Decision: scan /Applications, /System/Applications and ~/Applications three folders deep, add Finder (it lives in CoreServices) and every running app; list up to 300 instead of 40 when not searching
 Stuck → solved: a FileManager enumerator silently skips symlinked apps like Safari.app, so the scan uses contentsOfDirectory; the selftest caught it
 Shipped: Finder, Claude (in /Applications/downloaded) and symlinked apps are pickable
+
+## 2026-12-21 · Widget sizes (S / M / L / XL)
+Goal: Apple-style sizes: small is a square block, medium wider, now playing the biggest; every widget can have several
+Decision: one `size` key in each widget's config, each kind lists the sizes it supports and keeps today's look as the default (apps: by app count); sizes are tile widths at the same 56pt height, so the bar stays one row; picked with an S/M/L/XL control at the top of the right-click editor
+Stuck → solved: nothing broke; checked every kind at every size on screen, and the selftest covers defaults and unsupported sizes falling back
+Shipped: sizes for Clock, Weather, Apps, Stats, Claude Usage, Now Playing, Habit, Day Progress, Volume, Brightness

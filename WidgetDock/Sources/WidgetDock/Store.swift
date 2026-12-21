@@ -30,6 +30,38 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
     var addable: Bool { ![.cpu, .memory, .battery].contains(self) }
 }
 
+/// Apple-style widget sizes. Every size is as tall as the bar's tiles: small is a square block, the rest get wider and show more.
+enum WidgetSize: String, CaseIterable, Identifiable {
+    case s, m, l, xl
+    var id: String { rawValue }
+    var label: String { rawValue.uppercased() }
+    var title: String { ["s": "Small", "m": "Medium", "l": "Large", "xl": "Extra large"][rawValue]! }
+}
+
+extension WidgetKind {
+    /// The sizes each widget can take. `defaultSize` keeps today's look until you pick another.
+    var sizes: [WidgetSize] {
+        switch self {
+        case .clock: [.s, .m, .l]
+        case .weather, .monthDots, .dayProgress: [.s, .m]
+        case .apps: [.s, .m, .l]
+        case .stats, .cpu, .memory, .battery: [.s, .m, .l]
+        case .claude: [.s, .m, .l]
+        case .nowPlaying: [.s, .m, .l, .xl]
+        case .volume, .brightness: [.m, .l]
+        }
+    }
+    var defaultSize: WidgetSize { self == .nowPlaying ? .xl : self == .dayProgress ? .s : .m }
+}
+
+extension Item {
+    var size: WidgetSize {
+        if let s = WidgetSize(rawValue: config["size"] ?? ""), kind.sizes.contains(s) { return s }
+        if kind == .apps { let n = config["apps"] != nil ? list("apps").count : 4; return n == 2 ? .m : .s } // as before: 1, 3 or 4 apps were square-ish, two sat side by side
+        return kind.defaultSize
+    }
+}
+
 /// One widget on a profile's bar. `config` holds that widget's own settings (apps, metrics, city, habit days...).
 struct Item: Codable, Identifiable, Equatable {
     var id = UUID(); var kind: WidgetKind; var config: [String: String] = [:]
