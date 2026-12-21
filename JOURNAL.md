@@ -1,0 +1,28 @@
+## 2026-12-20 · CoolDock feature recon
+Goal: list every feature of cooldock.app (macOS second-dock app) and find a free way to build a version of it
+Decision: read public pages only (site, 21 docs pages, changelog, roadmap); recommend building in Swift/SwiftUI and studying Docky, DockDoor and Stats (open source) rather than starting blind
+Stuck → solved: free builds can't be notarized (needs $99); build locally or share source, and sign with a self-signed cert so permissions stick
+Shipped: replica/recon.md (screens, flows, data model, free-stack table, build order) and replica/features.csv (about 110 features, clone=no)
+
+## 2026-12-20 · Reference screenshots
+Goal: get website screenshots into replica/screens/
+Stuck → solved: this Mac has no Chrome, so the screenshot tool couldn't save files; user captured 4 screenshots themselves, saved to replica/screens/ and described in recon.md section 12
+Shipped: 4 reference PNGs, design notes, 3 more feature rows; the user's screen recording was gone from its temp folder, so it still needs re-saving
+
+## 2026-12-20 · First build: WidgetDock
+Goal: build a working version from the recon and screenshots, free
+Decision: SwiftPM executable bundled into a .app by build.sh (no Xcode project), signed with the free Apple Development identity so permissions persist; Music/Spotify via AppleScript instead of the private MediaRemote API
+Stuck → solved: two methods named resetPosition clashed in #selector, renamed the menu one
+Shipped: WidgetDock/ floating bar with clock, weather (Open-Meteo), 4 pinned apps with running dots, CPU ring, battery ring, Now Playing, menu bar item (reset position, launch at login, quit); builds, selftest passes, runs. Clicks and Now Playing not yet tried by hand
+
+## 2026-12-20 · Widget browser and profiles
+Goal: add a widget browser and profiles to WidgetDock
+Decision: profiles stored as JSON in UserDefaults (max 8, one must remain); menu bar icon opens a custom popover and the browser uses buttons, not native menus/pickers, per the no-native-dropdown rule
+Stuck → solved: tile timers kept running after a widget was removed; a shared poll() helper stops them when the tile's model is released
+Shipped: browser window (search, add, reorder, remove, profile create/rename/delete), profile tabs on the bar, bar resizes itself, 3 new tiles (memory, day progress, month dots); selftest covers profile logic. Not tried by clicking
+
+## 2026-12-20 · Settings, snap, DMG, GitHub
+Goal: add a Settings window, snap-to-center/bottom while dragging, a DMG, and put the code on GitHub
+Decision: Settings has General, Appearance, Apps, Shortcuts panes with custom controls (no native pickers); hotkeys via Carbon RegisterEventHotKey (no permission needed); repo is private and leaves out replica/screens (the original site's screenshots)
+Stuck → solved: clamping inside a @Published didSet recursed forever (crash in selftest), now only reassigns when out of range; measuring the bar with GeometryReader returned 0 so the panel stayed 28pt wide, now the panel is fittingSize times the Size setting
+Shipped: Settings window, hide/show and profile hotkeys, snap, dist/WidgetDock.dmg (unnotarized), README, repo pushed

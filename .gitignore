@@ -1,0 +1,6 @@
+.build/
+build/
+dist/
+.DS_Store
+# Reference screenshots of the original app's website: for local comparison only, never published.
+replica/screens/

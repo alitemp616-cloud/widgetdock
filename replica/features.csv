@@ -1,0 +1,114 @@
+feature,area,priority,original,clone,notes
+Second dock bar beside macOS Dock (borderless always-on-top panel),Core,must,yes,partial,NSPanel + SwiftUI; non-sandboxed
+Pin apps / launch / focus on click,Core,must,yes,partial,NSWorkspace
+Running-app cluster with indicator (dot/line/glow/none + color),Core,must,yes,partial,NSWorkspace notifications
+Badge counts mirrored from apps,Core,should,yes,no,Reads Dock badge via Accessibility; fiddly
+Right-click app menu (windows / New Window / Open Recent / Quit / Force Quit w/ Option),Core,must,yes,no,Accessibility menu press
+Drag Finder apps/folders onto dock to add,Core,must,yes,no,
+Drag to rearrange apps (Cmd-drag always),Core,should,yes,no,
+Add to Folder / New Folder with (app folders),Core,should,yes,no,
+Applications gallery with favorites + categories + groups,Core,should,yes,no,
+Folder tiles: gallery or Stack; sort; colors; subfolder menu; open on hover,Core,must,yes,no,
+Network folder auto-reconnect,Core,could,yes,no,
+Trash tile (drop to trash; gallery; Put Back; Quick Look; multi-select),Core,should,yes,no,Needs Finder automation or Full Disk Access
+Window previews on hover (live thumbnails / hold-key mode / minimized),Core,should,yes,no,ScreenCaptureKit + AX; see DockDoor (GPLv3)
+Window layout controls on previews (halves / corners / fullscreen),Core,could,yes,no,AX set position/size
+Pin a single window as its own tile,Core,could,yes,no,
+Drop files on app to open; hover-drag brings app forward,Core,should,yes,no,
+Click active app to hide,Core,could,yes,no,
+Always show names under icons,Core,could,yes,no,
+Hover effects: none / magnify / 3D cube,Appearance,should,yes,no,
+Dock style: Glass / Solid / Transparent x tone Light/Dark/Auto/Clear,Appearance,must,yes,partial,SwiftUI glassEffect on macOS 26; material fallback
+App icon style Default/Auto/Dark/Monochrome,Appearance,could,yes,no,macOS 15+
+Dock size scale + widget spacing + adapt-size or scroll on overflow,Appearance,must,yes,partial,
+Widget colors Colorful/Monochrome; tile backgrounds toggle,Appearance,should,yes,partial,
+Reduce transparency performance option,Appearance,could,yes,no,
+Layout scenarios (Swap at Bottom / Reveal Bottom / Fixed 6 positions / Reveal Top / Replace macOS Dock / Replace & Auto-Hide / Floating / Dock on Side / Next to Dock),Layout,must,yes,no,Start with Fixed + Floating + Reveal; macOS Dock hiding via defaults write
+Reserve Dock Space (windows avoid dock band),Layout,should,yes,no,AX window observation; the buggiest feature in the original too
+Hide on Window Hover,Layout,should,yes,no,
+Hide during fullscreen + show at screen edge,Layout,should,yes,no,
+Show/Hide delays + trigger area size,Layout,should,yes,no,
+Reset Layout recovery command,Layout,must,yes,partial,Cheap and saves users
+Restore macOS Dock settings on quit,Layout,must,yes,no,Safety; do not leave user Dock hidden
+Multi-display: one / attached / all displays; per-display names; remember displays,Screens,should,yes,no,
+Profiles (up to 8) with own widgets/order; switcher tabs; drag-to-switch,Profiles,must,yes,partial,
+Per-profile separate layout and screens,Profiles,could,yes,no,
+Switch profiles by display setup (up to 16 saved),Profiles,could,yes,no,
+Profile hotkeys (prefix + number),Profiles,should,yes,yes,KeyboardShortcuts package (MIT)
+Profile URL scheme cooldock://,Profiles,should,yes,no,
+Shortcuts actions (Switch / List profiles),Profiles,could,yes,no,App Intents
+Focus filter switches profile,Profiles,could,yes,no,SetFocusFilterIntent
+Export/import profiles + backups with preview-before-restore,Profiles,should,yes,no,JSON file
+Global hide/show hotkey,Shortcuts,should,yes,yes,
+Widget browser (categories + search + drag to place),Widgets,must,yes,partial,
+Widget setup panel + right-click customize/refresh/remove,Widgets,must,yes,no,
+Compact/Standard sizes,Widgets,could,yes,no,
+Hover cards (Weather / Calendar / AI usage / Custom Data),Widgets,could,yes,no,
+Conditional visibility + Hidden Widgets menu,Widgets,should,yes,no,
+Clocks: digital / analog / flip / pixel / overlap / world / date,Widgets,should,yes,partial,
+Timer / Stopwatch / Pomodoro / Focus Timer,Widgets,should,yes,no,
+Drink Water + posture reminders,Widgets,could,yes,no,UserNotifications
+Habit Tracker,Widgets,could,yes,no,
+Calendar events / agenda / Next Event / Today / progress (day-month-year),Widgets,must,yes,no,EventKit
+Next meeting countdown + Join button (Zoom/Meet/Teams),Widgets,should,yes,no,
+On a Call widget,Widgets,could,yes,no,
+Reminders + Todo (local) + Todoist + Linear,Widgets,should,yes,no,EventKit / REST
+Quick Notes + Notes app latest note,Widgets,could,yes,no,
+Mail unread (Mail + Gmail),Widgets,could,yes,no,AppleScript / Gmail API
+Weather (current / 7 day / custom city / hover card),Widgets,must,yes,partial,Open-Meteo (free; non-commercial only)
+Now Playing (full / mini / bar; multi-player pages; Spotify/Music/YouTube),Widgets,must,yes,partial,mediaremote-adapter workaround on macOS 15.4+
+Background Sounds,Widgets,could,yes,no,Needs own audio assets (royalty-free)
+YouTube Video widget,Widgets,could,yes,no,
+System stats: CPU / RAM / GPU / network / storage,Widgets,must,yes,partial,Reference exelban/stats (MIT)
+Temperature (with show-when-above),Widgets,should,yes,no,Private IOHID; per-chip quirks
+Battery: Mac / AirPods / Apple Watch / Bluetooth devices incl Logitech receivers,Widgets,could,yes,partial,IOBluetooth / ioreg
+Audio controls + App Volume,Widgets,could,yes,no,
+Quick Toggles (Wi-Fi / Bluetooth / etc),Widgets,should,yes,no,
+Mic Mute + level,Widgets,could,yes,no,
+Clipboard history,Widgets,should,yes,no,NSPasteboard polling; reference Maccy (MIT)
+Screenshots recent + capture,Widgets,should,yes,no,
+Voice Memo,Widgets,could,yes,no,
+Emoji picker,Widgets,could,yes,no,
+Converter (units + currencies),Widgets,should,yes,no,Currency via free API (frankfurter.dev / ECB)
+Calculator,Widgets,could,yes,no,
+Color Picker,Widgets,could,yes,no,NSColorSampler
+Search (files / web),Widgets,should,yes,no,Spotlight NSMetadataQuery
+App Switcher + Recent Files + AirDrop + File Shelf (Quick Look),Widgets,should,yes,no,
+Bookmarks,Widgets,could,yes,no,
+Dropbox,Widgets,could,yes,no,
+Photos Recent Photo + Wallpaper + GIF widget,Widgets,could,yes,no,
+Shortcut widget (runs Apple Shortcut),Widgets,could,yes,no,
+Home Assistant (lights / locks / scenes; confirm unlock),Widgets,could,yes,no,HA REST API; free
+Custom Data widget (URL / script / file -> value; ring / gauge / sparkline),Widgets,should,yes,no,Best bang for effort; lets users add their own widgets
+Crypto prices,Widgets,could,yes,no,CoinGecko demo key (free; limits vary)
+Stocks quotes/charts,Widgets,could,yes,no,Free source not verified
+Founder widgets: Stripe / Polar / Dodo / Shopify revenue,Widgets,could,yes,no,User supplies own API tokens
+Analytics widgets: Plausible / DataFast / Simple Analytics / Dub / Resend,Widgets,could,yes,no,
+Dev widgets: GitHub / Supabase / Linear,Widgets,could,yes,no,
+Social: X / TikTok / YouTube Studio,Widgets,could,yes,no,APIs mostly paid or restricted
+AI usage widgets (Claude / Codex / Cursor / Copilot / Gemini / Grok etc.) + Overview,Widgets,could,yes,no,Uses provider sign-in tokens; fragile
+Credential storage (Keychain or encrypted file),Platform,must,yes,no,
+Permissions explainer + repair UI (Settings > Privacy),Platform,must,yes,no,
+Hide dock from screen sharing/recording,Platform,could,yes,no,NSWindow.sharingType = .none
+Minimize-into-dock + close effects (shatter / burn / dissolve / black hole),Effects,could,yes,no,Beta in original; needs window snapshot + Metal/CoreAnimation
+AI Assistant via local MCP server (read-only default; approval sheets; undo),AI,could,yes,no,Official MCP Swift SDK
+Describe a Change (natural language settings),AI,could,yes,no,Apple Foundation Models (macOS 26 + Apple Intelligence)
+Search Settings,Settings,should,yes,no,
+Settings panes (General Dock Layout Screens Profiles Appearance Shortcuts Privacy AI About),Settings,must,yes,partial,
+Onboarding walkthrough,Settings,should,yes,no,
+Launch at login,Settings,must,yes,yes,SMAppService
+Menu bar icon + menu,Settings,must,yes,yes,
+Localization (EN DE ES JA NL HU zh-Hans),Settings,could,yes,no,String catalogs
+Export Diagnostics (redacted),Support,could,yes,no,
+Auto-update,Distribution,should,yes,no,Sparkle (MIT) + GitHub Releases appcast
+Licensing / trial / device activation,Business,skip,yes,no,Not needed for a personal/free build
+Backgrounds.Supply wallpaper catalog,Content,skip,yes,no,Licensed third-party content; use own or free CC0 wallpapers
+Appit Bundle / sister apps (DockFlow ExtraBar ExtraDock Shiori Kapoof),Business,skip,yes,no,Separate products
+Customer portal / checkout / affiliate,Business,skip,yes,no,
+Public roadmap + voting board,Business,skip,yes,no,Use GitHub Issues
+Quick Contacts (call / video / voice / message buttons),Widgets,could,yes,no,Contacts framework + URL schemes (seen in screenshots)
+Wind compass widget (speed / direction / gusts),Widgets,could,yes,no,Open-Meteo has wind fields
+Reusable data tile styles (ring / sparkline / dot grid / label-value with % change),Platform,must,yes,partial,Build once; powers all data widgets
+Day progress ring + month dot grid tiles,Widgets,could,yes,yes,Seen in reference screenshots
+Memory ring,Widgets,should,yes,yes,
+Snap bar to middle and bottom when dragged close,Layout,could,no,yes,User request; not in original
