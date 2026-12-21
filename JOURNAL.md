@@ -26,3 +26,9 @@ Goal: add a Settings window, snap-to-center/bottom while dragging, a DMG, and pu
 Decision: Settings has General, Appearance, Apps, Shortcuts panes with custom controls (no native pickers); hotkeys via Carbon RegisterEventHotKey (no permission needed); repo is private and leaves out replica/screens (the original site's screenshots)
 Stuck → solved: clamping inside a @Published didSet recursed forever (crash in selftest), now only reassigns when out of range; measuring the bar with GeometryReader returned 0 so the panel stayed 28pt wide, now the panel is fittingSize times the Size setting
 Shipped: Settings window, hide/show and profile hotkeys, snap, dist/WidgetDock.dmg (unnotarized), README, repo pushed
+
+## 2026-12-21 · Icon, menu bar glyph, glass look
+Goal: app icon, menu bar icon, and a less plain look (user shared another app as a style reference)
+Decision: frosted-glass plate with a warm-to-cool tint, glossy gradient tiles, glowing rings, rounded numerals; made in SwiftUI only, no extra assets
+Stuck → solved: menu bar icon exists but a menu bar manager (Thaw) hides new items, so the user must Cmd-drag it out of the hidden section; shadow bigger than the 14pt panel margin got clipped, now 8pt
+Shipped: AppIcon.icns (make-icon.swift), template menu bar glyph, glass bar, reinstalled in /Applications

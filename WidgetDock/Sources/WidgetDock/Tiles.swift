@@ -1,18 +1,21 @@
 import SwiftUI
 
-// Look taken from the reference screenshots: near-black pill, slightly lighter rounded tiles,
-// bold numerals with small gray captions, one accent color per widget.
+// Look: frosted glass plate with a warm-to-cool tint and a bright edge, glossy tiles, glowing gradient rings,
+// rounded numerals, one accent color per widget.
 
 struct TileStyle: ViewModifier {
     let width: CGFloat
     @ObservedObject var settings = Settings.shared
     @Environment(\.colorScheme) var scheme
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let dark = scheme == .dark
         let on = settings.tileBackgrounds
         content.frame(width: width, height: 56)
-            .background(shape.fill(on ? (scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)) : .clear))
-            .overlay(shape.stroke(on ? (scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.08)) : .clear))
+            .background(shape.fill(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.16 : 0.6) : 0), .white.opacity(on ? (dark ? 0.04 : 0.2) : 0)],
+                                                  startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(on ? (dark ? 0.32 : 0.9) : 0), .white.opacity(on ? 0.03 : 0)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
     }
 }
 extension View { func tile(width: CGFloat) -> some View { modifier(TileStyle(width: width)) } }
@@ -45,8 +48,19 @@ struct BarContent: View {
     @ObservedObject var store = Store.shared
     @ObservedObject var settings = Settings.shared
     @Environment(\.colorScheme) var scheme
-    private var plate: Color { scheme == .dark ? Color(white: 0.09) : Color(white: 0.97) }
-    private var line: Color { scheme == .dark ? .white.opacity(0.08) : .black.opacity(0.1) }
+    private var dark: Bool { scheme == .dark }
+
+    /// Frosted glass with a warm (top left) to cool (bottom right) tint and a bright, fading edge.
+    private func glass<S: InsettableShape>(_ shape: S) -> some View {
+        ZStack {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(Color.black.opacity(dark ? 0.42 : 0))
+            shape.fill(LinearGradient(colors: [.orange.opacity(dark ? 0.34 : 0.2), .purple.opacity(dark ? 0.14 : 0.08), .teal.opacity(dark ? 0.30 : 0.18)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.45 : 0.9), .white.opacity(0.05), .white.opacity(dark ? 0.18 : 0.4)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -62,10 +76,10 @@ struct BarContent: View {
                 ForEach(shown) { item in view(for: item.kind) }
             }
             .padding(6)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(plate))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(line))
-            .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            .background(glass(RoundedRectangle(cornerRadius: 24, style: .continuous)))
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 3) // stays inside the panel's 14pt margin, or it clips
         }
+        .fontDesign(.rounded)
     }
 
     private var tabs: some View {
@@ -81,7 +95,7 @@ struct BarContent: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3).background(Capsule().fill(plate)).overlay(Capsule().stroke(line))
+        .padding(3).background(glass(Capsule()))
     }
 
     @ViewBuilder private func view(for kind: WidgetKind) -> some View {
@@ -104,7 +118,7 @@ struct ClockTile: View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             VStack(spacing: 1) {
                 Text(ctx.date.formatted(.dateTime.hour().minute()))
-                    .font(.system(size: 24, weight: .semibold)).minimumScaleFactor(0.6).lineLimit(1)
+                    .font(.system(size: 24, weight: .bold)).minimumScaleFactor(0.6).lineLimit(1)
                 Text(ctx.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                     .font(.system(size: 9)).foregroundStyle(.secondary)
             }
@@ -120,7 +134,7 @@ struct WeatherTile: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(model.temp).font(.system(size: 24, weight: .semibold))
+                Text(model.temp).font(.system(size: 24, weight: .bold))
                 Text("Today").font(.system(size: 9)).foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
@@ -153,7 +167,7 @@ struct AppsTile: View {
                     }
                     .frame(width: 22, height: 22)
                     .overlay(alignment: .bottom) {
-                        if model.running.contains(id) { Circle().fill(.primary).frame(width: 3, height: 3).offset(y: 3) }
+                        if model.running.contains(id) { Circle().fill(.primary).frame(width: 3, height: 3).shadow(color: .white.opacity(0.8), radius: 2).offset(y: 3) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -169,12 +183,14 @@ struct Ring: View {
     var body: some View {
         let c = settings.accent(color)
         ZStack {
-            Circle().stroke(c.opacity(0.22), lineWidth: 4)
+            Circle().stroke(c.opacity(0.2), lineWidth: 5)
             Circle().trim(from: 0, to: max(0.02, min(1, fraction)))
-                .stroke(c, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                .stroke(LinearGradient(colors: [c.opacity(0.55), c], startPoint: .top, endPoint: .bottom),
+                        style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+                .shadow(color: c.opacity(0.6), radius: 4)
             VStack(spacing: 0) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 7, weight: .bold)).foregroundStyle(c) }
-                Text(text).font(.system(size: 13, weight: .semibold))
+                Text(text).font(.system(size: 13, weight: .bold))
             }
         }
         .frame(width: 40, height: 40)
@@ -184,7 +200,7 @@ struct Ring: View {
 struct CPUTile: View {
     @StateObject private var model = CPUModel()
     var body: some View {
-        Ring(fraction: Double(model.usage) / 100, color: .blue, text: "\(model.usage)", symbol: "cpu")
+        Ring(fraction: Double(model.usage) / 100, color: .orange, text: "\(model.usage)", symbol: "cpu")
             .tile(width: 56).onAppear { model.start() }
     }
 }
@@ -192,7 +208,7 @@ struct CPUTile: View {
 struct MemoryTile: View {
     @StateObject private var model = MemoryModel()
     var body: some View {
-        Ring(fraction: Double(model.percent) / 100, color: .purple, text: "\(model.percent)", symbol: "memorychip")
+        Ring(fraction: Double(model.percent) / 100, color: .pink, text: "\(model.percent)", symbol: "memorychip")
             .tile(width: 56).onAppear { model.start() }
     }
 }
@@ -200,7 +216,7 @@ struct MemoryTile: View {
 struct BatteryTile: View {
     @StateObject private var model = BatteryModel()
     var body: some View {
-        Ring(fraction: Double(model.percent) / 100, color: model.percent < 20 ? .red : .green,
+        Ring(fraction: Double(model.percent) / 100, color: model.percent < 20 ? .red : .mint,
              text: "\(model.percent)", symbol: model.charging ? "bolt.fill" : nil)
             .tile(width: 56).onAppear { model.start() }
     }
@@ -210,7 +226,7 @@ struct DayProgressTile: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             let f = ctx.date.timeIntervalSince(Calendar.current.startOfDay(for: ctx.date)) / 86400
-            Ring(fraction: f, color: .orange, text: "\(Int(f * 100))", symbol: "sun.max.fill")
+            Ring(fraction: f, color: .yellow, text: "\(Int(f * 100))", symbol: "sun.max.fill")
         }
         .tile(width: 56)
     }
@@ -226,7 +242,8 @@ struct MonthDotsTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(5), spacing: 2), count: 11), spacing: 2) {
                     ForEach(1...total, id: \.self) { i in
-                        Circle().fill(i <= day ? settings.accent(.green) : Color.primary.opacity(0.18)).frame(width: 5, height: 5)
+                        Circle().fill(i <= day ? settings.accent(.mint) : Color.primary.opacity(0.18)).frame(width: 5, height: 5)
+                            .shadow(color: i <= day ? settings.accent(.mint).opacity(0.7) : .clear, radius: 2)
                     }
                 }
                 HStack {
