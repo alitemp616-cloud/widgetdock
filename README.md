@@ -28,3 +28,7 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 
 - Now Playing reads Music and Spotify through AppleScript (macOS asks for Automation permission).
 - `recon.md` and `features.csv` in `replica/` hold the feature research this was built from; `JOURNAL.md` is the project log.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Weather data from Open-Meteo has its own terms (see above).
