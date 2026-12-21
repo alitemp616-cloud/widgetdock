@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Claude usage from Claude Code's own local session logs (~/.claude/projects/**/*.jsonl). Nothing is sent anywhere.
 /// Anthropic has no public API for plan limits, so this counts tokens (input + output + cache writes; cache reads are free)
@@ -47,17 +48,77 @@ extension ISO8601DateFormatter {
 }
 
 /// Shared across all Claude widgets. Rescans every minute; each log file is read only from where it ended last time.
+/// The real numbers Anthropic shows in Claude's usage screen, as fractions 0...1.
+struct LiveUsage: Equatable { var five: Double; var week: Double?; var fiveReset: Date?; var weekReset: Date? }
+
+/// Parses the (undocumented) `api.anthropic.com/api/oauth/usage` reply: `five_hour` / `seven_day` with `utilization` in percent and `resets_at` as ISO 8601.
+func parseLive(_ d: Data) throws -> LiveUsage {
+    guard let o = try JSONSerialization.jsonObject(with: d) as? [String: Any], let f = o["five_hour"] as? [String: Any],
+          let u = (f["utilization"] as? NSNumber)?.doubleValue else { throw URLError(.cannotParseResponse) }
+    func pct(_ v: Double) -> Double { min(1, max(0, v / 100)) }
+    func date(_ w: [String: Any]?) -> Date? {
+        guard let s = w?["resets_at"] as? String else { return nil }
+        let a = ISO8601DateFormatter(); a.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return a.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
+    let w = o["seven_day"] as? [String: Any]
+    return LiveUsage(five: pct(u), week: (w?["utilization"] as? NSNumber).map { pct($0.doubleValue) }, fiveReset: date(f), weekReset: date(w))
+}
+
 @MainActor final class ClaudeUsage: ObservableObject {
     static let shared = ClaudeUsage()
     @Published private(set) var numbers = UsageNumbers()
-    private var started = false
+    /// Real usage from your Claude account; nil until it loads or when it isn't available (then the tile estimates from local logs).
+    @Published private(set) var live: LiveUsage?
+    @Published private(set) var liveNote = "Checking your Claude account…"
+    private var started = false, liveAt = Date.distantPast, blocked = false
     private let scanner = Scanner()
 
     func start() {
         guard !started else { return }
         started = true
-        refresh()
+        refresh(); refreshLive()
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in Task { @MainActor in self?.refresh() } }
+        Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshLive() } }
+    }
+
+    /// Asks Anthropic with the login Claude Code already keeps in the Keychain. We only read it (never refresh or change it: that could sign Claude Code out),
+    /// and stop asking for the rest of this run if you decline the Keychain prompt.
+    private func refreshLive() {
+        guard !blocked else { return }
+        Task.detached(priority: .utility) {
+            var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Claude Code-credentials", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+            var ref: AnyObject?
+            let st = SecItemCopyMatching(q as CFDictionary, &ref); q = [:]
+            var note = "", result: LiveUsage?, block = false
+            if st == errSecItemNotFound { note = "Claude Code isn't signed in on this Mac."; block = true }
+            else if st != errSecSuccess { note = "Keychain access was declined."; block = true }
+            else if let d = ref as? Data, let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let c = o["claudeAiOauth"] as? [String: Any], let token = c["accessToken"] as? String {
+                do {
+                    var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!); req.timeoutInterval = 15
+                    req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization"); req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
+                    req.setValue("WidgetDock", forHTTPHeaderField: "User-Agent")
+                    let got = try? await URLSession.shared.data(for: req), code = (got?.1 as? HTTPURLResponse)?.statusCode
+                    if code == 200, let l = try? parseLive(got!.0) { result = l }
+                    else if code == 401 || code == 403 {
+                        let exp = (c["expiresAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+                        note = exp.map { $0 < Date() } == true ? "Your Claude login on this Mac expired. Run the claude command in a terminal once to renew it." : "Anthropic refused the Claude login (\(code!))."
+                        if ProcessInfo.processInfo.arguments.contains("--usage") { fputs("expiresAt: \(exp.map { "\($0)" } ?? "?") status \(code!)\n", stderr) }
+                    }
+                    else { note = "Couldn't reach Anthropic's usage service (\(code.map(String.init) ?? "offline"))." }
+                }
+            } else { note = "Couldn't read the Claude login." }
+            let (n, r, b) = (note, result, block)
+            await MainActor.run {
+                let me = ClaudeUsage.shared
+                if b { me.blocked = true }
+                if let r { me.live = r; me.liveAt = Date(); me.liveNote = "" }
+                else {
+                    if Date().timeIntervalSince(me.liveAt) > 1800 { me.live = nil } // keep the last good reading for 30 minutes
+                    me.liveNote = n
+                }
+            }
+        }
     }
 
     private func refresh() {

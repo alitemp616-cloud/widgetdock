@@ -32,7 +32,7 @@ Right-click (or control-click) any widget on the bar to edit it.
 - **Stats:** one widget with rings you choose: CPU, RAM, memory used (GB), disk, battery, Wi-Fi signal.
 - **Weather:** its own city, and the source: Open-Meteo or wttr.in.
 - **Habit tracker:** tap a dot or the big circle to mark a day. Optionally give it a URL on your website that returns the days you did it, as JSON: `["2026-12-20", "2026-12-21"]` or `{"done": [...]}` (day-of-month numbers also work). It is read-only.
-- **Claude Usage:** the current 5-hour session (thick ring) and the week (thin ring). Anthropic publishes no API for plan limits, so this counts Claude Code tokens from `~/.claude/projects` on this Mac (nothing leaves your Mac) against limits you set. Tap "Use now" when Claude says you hit a limit to calibrate. Claude.ai chats and other devices are not counted.
+- **Claude Usage:** the current 5-hour session (thick ring) and the week (thin ring). It first tries the real numbers: it reads the login Claude Code keeps in your Keychain (read-only, never refreshed or changed) and asks Anthropic's usage service, an undocumented endpoint that could change. That login only stays valid while the `claude` command in a terminal has used it recently (about every 8 hours); if it has expired, or you decline the Keychain prompt, the widget falls back to counting Claude Code tokens from `~/.claude/projects` on this Mac against limits you set (nothing leaves your Mac). Tap "Use now" when Claude says you hit a limit to calibrate the fallback. Claude.ai chats and other devices are not counted in the fallback.
 
 ## Notes
 

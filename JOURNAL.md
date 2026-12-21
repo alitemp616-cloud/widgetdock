@@ -60,3 +60,9 @@ Goal: point the Habit Tracker at the user's Habit Journal site (everyone has the
 Decision: the site only gives data to a Bearer API key, so each person pastes a read-only key (kept in the Keychain) and a day counts when their daily goal is met; the fade reads the focused field through Accessibility and is a Settings toggle
 Stuck → solved: the system-wide focused-element lookup kept failing (cannotComplete), asking the frontmost app instead works; tested sync against a local fake server and the fade with TextEdit
 Shipped: key-based habit sync, "Fade over text fields" (0.12 opacity, clicks pass through) with selftests for both
+
+## 2026-12-21 · Real Claude usage numbers
+Goal: stop making people type Claude limits; show the real 5-hour and weekly percentages like Pulse does
+Decision: read the login Claude Code keeps in the Keychain (read-only; never refresh it, that could sign Claude Code out) and call Anthropic's undocumented oauth/usage endpoint every 5 min; keep the log-based estimate as the fallback
+Stuck → solved: this Mac's stored login expired 5 days ago (the Code desktop app doesn't renew it), so the live path got 401; only the parser is unit-tested, the live reply was never seen
+Shipped: live-or-estimate Claude tile and editor text that says which one is showing and why

@@ -260,15 +260,23 @@ struct ClaudeEditor: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Now: \(millions(usage.numbers.sessionTokens))M tokens this session, \(millions(usage.numbers.weekTokens))M this week.")
+            if let l = usage.live {
+                Text("Live from your Claude account: \(Int(l.five * 100))% of the 5-hour limit\(l.week.map { ", \(Int($0 * 100))% of the week" } ?? ""). Nothing to set up.")
+                    .font(.system(size: 12, weight: .medium))
+                Text("It uses the login Claude Code keeps in your Keychain, and only asks Anthropic. The limits below are used only if that isn't available.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            } else {
+                Text("Estimating from this Mac's Claude Code logs. \(usage.liveNote)").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Text("This Mac's logs: \(millions(usage.numbers.sessionTokens))M tokens this session, \(millions(usage.numbers.weekTokens))M this week.")
                 .font(.system(size: 12, weight: .medium))
-            EditorSection(title: "5-hour limit (millions of tokens)") {
+            EditorSection(title: "Fallback 5-hour limit (millions of tokens)") {
                 HStack {
                     ThemedField(placeholder: "5", text: $five) { apply("limit5", five) }
                     GlowButton(title: "Use now") { five = millions(usage.numbers.sessionTokens); apply("limit5", five) }
                 }
             }
-            EditorSection(title: "Weekly limit (millions of tokens)",
+            EditorSection(title: "Fallback weekly limit (millions of tokens)",
                     hint: "Anthropic doesn't publish your plan's exact limits. This counts Claude Code tokens on this Mac (input, output, cache writes) and compares them with the limits you set. When Claude tells you you've hit a limit, tap Use now to calibrate. Claude.ai chats and other devices aren't included.") {
                 HStack {
                     ThemedField(placeholder: "40", text: $week) { apply("limitWeek", week) }

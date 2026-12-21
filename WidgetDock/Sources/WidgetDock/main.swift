@@ -10,6 +10,9 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(!barCoversText(field: page, caret: CGRect(x: 100, y: 700, width: 2, height: 16), bar: CGRect(x: 100, y: 0, width: 800, height: 90)), "big text area: the caret is far from the bar")
     precondition(barCoversText(field: page, caret: CGRect(x: 100, y: 60, width: 2, height: 16), bar: CGRect(x: 100, y: 0, width: 800, height: 90)), "big text area: typing right above the bar")
     let site = #"{"ok":true,"updatedAt":1,"data":{"settings":{"goalMode":"habits","goalN":2},"habits":[{"id":"a","type":"check","sched":{"perDay":2}},{"id":"b","type":"duration","target":30},{"id":"c","type":"avoid","avoidStyle":"limit","limit":1},{"id":"d","type":"milestone"}],"logs":{"a":{"2026-12-20":{"v":2},"2026-12-21":{"v":1}},"b":{"2026-12-20":{"v":45},"2026-12-21":{"v":10}},"c":{"2026-12-21":{"v":0},"2026-12-19":{"v":5}},"d":{"2026-12-21":{"done":true}}}}}"#
+    let live = try! parseLive(Data(#"{"five_hour":{"utilization":37.5,"resets_at":"2026-12-21T18:00:00.123456+00:00"},"seven_day":{"utilization":64,"resets_at":null},"extra_usage":{}}"#.utf8))
+    precondition(live.five == 0.375 && live.week == 0.64 && live.weekReset == nil && abs(live.fiveReset!.timeIntervalSince(ISO8601DateFormatter().date(from: "2026-12-21T18:00:00+00:00")!) - 0.123) < 0.01, "live usage parses percent and dates")
+    precondition((try? parseLive(Data("{}".utf8))) == nil, "not a usage reply")
     MainActor.assumeIsolated {
         precondition((try? HabitModel.parseSite(Data(site.utf8))) == ["2026-12-20", "2026-12-21"], "site goal days: 12-20 has two done, 12-21 has c and d, 12-19 has none")
         precondition((try? HabitModel.parseSite(Data("[]".utf8))) == nil, "not the site's JSON")
@@ -126,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         if CommandLine.arguments.contains("--ax-status") { fputs("accessibility trusted: \(AXIsProcessTrusted())\n", stderr) } // debug
         if CommandLine.arguments.contains("--open-browser") { Browser.show() } // handy for testing
-        if CommandLine.arguments.contains("--usage") { ClaudeUsage.shared.start(); DispatchQueue.main.asyncAfter(deadline: .now() + 20) { print(ClaudeUsage.shared.numbers); exit(0) } } // debug
+        if CommandLine.arguments.contains("--usage") { ClaudeUsage.shared.start(); DispatchQueue.main.asyncAfter(deadline: .now() + 20) { print(ClaudeUsage.shared.numbers); print("live:", ClaudeUsage.shared.live as Any, ClaudeUsage.shared.liveNote); exit(0) } } // debug
         if CommandLine.arguments.contains("--open-settings") { Windows.show("settings", title: "WidgetDock Settings", size: NSSize(width: 680, height: 480), SettingsView()) }
 
         let nc = NotificationCenter.default

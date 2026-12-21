@@ -374,8 +374,9 @@ struct ClaudeTile: View {
     private func limit(_ key: String, _ def: Double) -> Double { max(0.1, Double(item.config[key] ?? "") ?? def) * 1_000_000 }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
-            let n = usage.numbers
-            let f5 = min(1, Double(n.sessionTokens) / limit("limit5", 5)), fw = min(1, Double(n.weekTokens) / limit("limitWeek", 40))
+            let n = usage.numbers, live = usage.live
+            let f5 = live?.five ?? min(1, Double(n.sessionTokens) / limit("limit5", 5)), fw = live?.week ?? min(1, Double(n.weekTokens) / limit("limitWeek", 40))
+            let reset = live != nil ? live?.fiveReset : n.sessionEnds
             let hot = f5 >= 0.85 ? Theme.coral : gold
             HStack(spacing: 9) {
                 ZStack {
@@ -388,8 +389,8 @@ struct ClaudeTile: View {
                 }
                 .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(n.hasData ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
-                    Text(n.sessionEnds.map { "resets in " + remaining($0, from: ctx.date) } ?? (n.hasData ? "no active session" : "no Claude Code data"))
+                    Text(n.hasData || live != nil ? "\(Int(f5 * 100))%" : "–").font(.system(size: 21, weight: .bold))
+                    Text(reset.map { "resets in " + remaining($0, from: ctx.date) } ?? (n.hasData || live != nil ? "no active session" : "no Claude Code data"))
                         .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
                     Text("week \(Int(fw * 100))%").font(.system(size: 9)).foregroundStyle(.secondary)
                 }
