@@ -181,13 +181,20 @@ struct AppearancePane: View {
 struct InstalledApp: Identifiable { let id: String; let name: String }
 
 func installedApps() -> [InstalledApp] {
-    let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+    // Apps can sit in subfolders (/Applications/downloaded/Claude.app) and Finder lives in CoreServices, so look three folders deep, plus whatever is running.
+    let dirs = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
     var byID: [String: String] = [:]
-    for dir in dirs {
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".app") {
-            if let id = Bundle(path: dir + "/" + f)?.bundleIdentifier { byID[id] = String(f.dropLast(4)) }
+    func add(_ url: URL) { if let id = Bundle(url: url.resolvingSymlinksInPath())?.bundleIdentifier { byID[id] = url.deletingPathExtension().lastPathComponent } }
+    // contentsOfDirectory (unlike an enumerator) lists symlinks such as Safari.app.
+    func scan(_ dir: String, depth: Int) {
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where !f.hasPrefix(".") {
+            let path = dir + "/" + f
+            if f.hasSuffix(".app") { add(URL(fileURLWithPath: path)) } else if depth > 0 { scan(path, depth: depth - 1) }
         }
     }
+    for dir in dirs { scan(dir, depth: 2) }
+    add(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
+    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular { if let u = app.bundleURL { add(u) } }
     return byID.map { InstalledApp(id: $0.key, name: $0.value) }.sorted { $0.name.lowercased() < $1.name.lowercased() }
 }
 

@@ -72,3 +72,9 @@ Goal: when the auto-hiding Dock comes up the bar goes down, and comes back when 
 Decision: read the Dock's AXList frame through Accessibility (the window list never changes when the Dock auto-shows) and slide the bar below the screen while it overlaps; only for auto-hide Docks, with a Settings toggle
 Stuck → solved: moving the cursor with CGWarp doesn't reveal the Dock, posted mouseMoved events at the bottom edge do; didMove/fit had to ignore the slide so the saved position and size stay right
 Shipped: bar y 860 → 960 (off screen) when the Dock is up and back to 860 when it hides, checked on this Mac
+
+## 2026-12-21 · Apps missing from the picker
+Goal: Finder and Claude weren't offered in the Apps widget's picker
+Decision: scan /Applications, /System/Applications and ~/Applications three folders deep, add Finder (it lives in CoreServices) and every running app; list up to 300 instead of 40 when not searching
+Stuck → solved: a FileManager enumerator silently skips symlinked apps like Safari.app, so the scan uses contentsOfDirectory; the selftest caught it
+Shipped: Finder, Claude (in /Applications/downloaded) and symlinked apps are pickable

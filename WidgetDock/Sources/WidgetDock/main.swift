@@ -15,6 +15,9 @@ if CommandLine.arguments.contains("--selftest") {
     let live = try! parseLive(Data(#"{"five_hour":{"utilization":37.5,"resets_at":"2026-12-21T18:00:00.123456+00:00"},"seven_day":{"utilization":64,"resets_at":null},"extra_usage":{}}"#.utf8))
     precondition(live.five == 0.375 && live.week == 0.64 && live.weekReset == nil && abs(live.fiveReset!.timeIntervalSince(ISO8601DateFormatter().date(from: "2026-12-21T18:00:00+00:00")!) - 0.123) < 0.01, "live usage parses percent and dates")
     precondition((try? parseLive(Data("{}".utf8))) == nil, "not a usage reply")
+    let names = installedApps().map(\.name)
+    precondition(names.contains("Finder") && names.contains("Safari"), "Finder (CoreServices) and top-level apps are listed")
+    precondition(FileManager.default.fileExists(atPath: "/Applications/downloaded/Claude.app") == names.contains("Claude"), "apps in subfolders are listed")
     MainActor.assumeIsolated {
         precondition((try? HabitModel.parseSite(Data(site.utf8))) == ["2026-12-20", "2026-12-21"], "site goal days: 12-20 has two done, 12-21 has c and d, 12-19 has none")
         precondition((try? HabitModel.parseSite(Data("[]".utf8))) == nil, "not the site's JSON")

@@ -134,7 +134,7 @@ struct AppPicker: View {
             ThemedField(placeholder: "Search apps", text: $query, symbol: "magnifyingglass")
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(matches.prefix(40)) { app in
+                    ForEach(matches.prefix(300)) { app in
                         Button { if selected.count < max { selected.append(app.id) } } label: {
                             HStack {
                                 if let i = icon(app.id) { Image(nsImage: i).resizable().frame(width: 20, height: 20) }
