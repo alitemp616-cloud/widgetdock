@@ -90,6 +90,14 @@ if CommandLine.arguments.contains("--selftest") {
         let legacyJSON = #"[{"id":"\#(UUID().uuidString)","name":"Old","items":[{"id":"\#(UUID().uuidString)","kind":"clock"}]}]"#
         d.set(legacyJSON.data(using: .utf8), forKey: "profiles.v1"); precondition(Store(defaults: d).active.items.first?.config == [:], "profiles saved before widget settings still load")
         d.removeObject(forKey: "profiles.v1")
+        let own = Store(defaults: d), dock = own.active.items
+        own.add(.clock, toNotch: true)
+        precondition(own.notchItems.map(\.kind) == [.claude, .stats, .clock] && own.active.items == dock, "the notch has its own widgets")
+        let c = own.notchItems[2].id
+        own.setConfig(c, "size", "l"); own.move(c, by: -1)
+        precondition(own.isInNotch(c) && Store(defaults: d).notchItems[1].config["size"] == "l", "notch widgets are edited and remembered")
+        own.remove(c); precondition(own.notchItems.count == 2 && own.active.items == dock)
+        own.remove(own.notchItems[0].id); own.remove(own.notchItems[0].id); precondition(Store(defaults: d).notchItems.isEmpty, "an emptied notch stays empty")
         precondition(streak(["2026-12-20", "2026-12-19", "2026-12-17"], today: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21))!) == 2, "streak counts back from yesterday")
         precondition(try! HabitModel.parse(Data(#"{"done":["2026-12-05T10:00:00Z", 7, "bad"]}"#.utf8), now: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21))!) == ["2026-12-05", "2026-12-07"], "habit sync formats")
         precondition(HabitModel.allowed("http://example.com/x") == nil && HabitModel.allowed("https://example.com/x") != nil && HabitModel.allowed("http://localhost:3000/x") != nil, "sync URLs must be https")

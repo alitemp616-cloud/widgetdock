@@ -78,7 +78,7 @@ struct BarContent: View {
                     }
                     .buttonStyle(.plain).tile(width: 140)
                 }
-                ForEach(shown) { item in view(for: item).editable(item.id) }
+                ForEach(shown) { item in WidgetView(item: item).editable(item.id) }
             }
             .padding(6)
             .background(glass(RoundedRectangle(cornerRadius: 24, style: .continuous)))
@@ -102,8 +102,12 @@ struct BarContent: View {
         }
         .padding(3).background(glass(Capsule()))
     }
+}
 
-    @ViewBuilder private func view(for item: Item) -> some View {
+/// One widget, wherever it sits.
+struct WidgetView: View {
+    let item: Item
+    var body: some View {
         switch item.kind {
         case .clock: ClockTile(size: item.size)
         case .weather: WeatherTile(item: item)

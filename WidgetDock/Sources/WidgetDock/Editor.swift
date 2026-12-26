@@ -27,6 +27,7 @@ extension View {
 
 @MainActor enum ItemEditor {
     private static var popover: NSPopover?
+    static var isOpen: Bool { popover?.isShown == true }
     static func show(_ id: UUID, from view: NSView) {
         popover?.close()
         let p = NSPopover(); p.behavior = .transient
@@ -64,7 +65,7 @@ struct ItemEditorView: View {
                     case .clock, .nowPlaying, .dayProgress, .volume, .brightness: EmptyView()
                     }
                     HStack {
-                        GlowButton(title: "Remove from bar", symbol: "trash", destructive: true) { store.remove(id); close() }
+                        GlowButton(title: store.isInNotch(id) ? "Remove from notch" : "Remove from bar", symbol: "trash", destructive: true) { store.remove(id); close() }
                         Spacer()
                         GlowButton(title: "Done", prominent: true) { close() }
                     }

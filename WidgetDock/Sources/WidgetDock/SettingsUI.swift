@@ -123,7 +123,7 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
-        row("Notch", hint: "Move the pointer to the notch to open it: music and calendar, file shelf, clipboard history, timer and widgets. Only on screens with a notch.") {
+        row("Notch", hint: "Move the pointer to the notch to open it: music and calendar, file shelf, clipboard history, timer and its own widgets (add them in Widgets & Profiles). Only on screens with a notch.") {
             ThemedToggle(label: "Notch", isOn: $settings.notch)
         }
         row("Clipboard history", hint: "The notch remembers your last 20 copies, in memory only. Passwords marked private are never kept. Turning this off forgets them.") {

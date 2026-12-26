@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Widget browser + profile manager window.
 enum Browser {
-    @MainActor static func show() { Windows.show("browser", title: "WidgetDock: Widgets & Profiles", size: NSSize(width: 760, height: 540), BrowserView()) }
+    @MainActor static func show(notch: Bool = false) { Store.shared.editingNotch = notch; Windows.show("browser", title: "WidgetDock: Widgets & Profiles", size: NSSize(width: 760, height: 540), BrowserView()) }
 }
 
 struct BrowserView: View {
@@ -40,13 +40,17 @@ struct BrowserView: View {
 
     private var main: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("On the bar · \(store.active.name)").font(.system(size: 15, weight: .bold))
-            if store.active.items.isEmpty {
+            HStack {
+                Text(store.editingNotch ? "In the notch" : "On the dock · \(store.active.name)").font(.system(size: 15, weight: .bold))
+                Spacer()
+                Segmented(options: [(false, "Dock"), (true, "Notch")], selection: $store.editingNotch).frame(width: 180)
+            }
+            if items.isEmpty {
                 Text("Nothing here yet. Click a widget below to add it.").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             } else {
                 List {
-                    ForEach(store.active.items) { item in
+                    ForEach(items) { item in
                         HStack {
                             Image(systemName: item.kind.symbol).frame(width: 22)
                             Text(item.kind.title)
@@ -59,7 +63,7 @@ struct BrowserView: View {
                         .padding(.horizontal, 10).padding(.vertical, 6).card(radius: 12)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
                     }
-                    .onMove { store.move(from: $0, to: $1) }
+                    .onMove { store.move(from: $0, to: $1, inNotch: store.editingNotch) }
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).frame(height: 190)
             }
@@ -68,7 +72,7 @@ struct BrowserView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
                     ForEach(filtered) { kind in
-                        Button { store.add(kind) } label: {
+                        Button { store.add(kind, toNotch: store.editingNotch) } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: kind.symbol).font(.system(size: 18)).frame(width: 28)
                                 VStack(alignment: .leading) {
@@ -81,13 +85,15 @@ struct BrowserView: View {
                             .card(radius: 14)
                         }
                         .buttonStyle(.plain).disabled(!kind.available).opacity(kind.available ? 1 : 0.4)
-                        .accessibilityLabel("Add \(kind.title)")
+                        .accessibilityLabel("Add \(kind.title) to the \(store.editingNotch ? "notch" : "dock")")
                     }
                 }
             }
         }
         .padding(.horizontal, 18).padding(.top, 40).padding(.bottom, 14)
     }
+
+    private var items: [Item] { store.editingNotch ? store.notchItems : store.active.items }
 
     private var filtered: [WidgetKind] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()

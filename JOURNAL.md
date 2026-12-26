@@ -96,3 +96,8 @@ Goal: file shelf, music beside the notch, volume/brightness, calendar, clipboard
 Decision: tabs inside the open notch, small wings when closed; clipboard history in memory only, skipping private copies; calendar asks only on a button press; Notchy moved to the Trash
 Stuck → solved: moving the real pointer to test fought with Ali using the Mac; added `--notch <tab|volume|battery|running>` to hold a state and screenshot just that window
 Shipped: all eight features; tab and timer buttons and the volume message checked, file drag and calendar permission not yet tried
+
+## 2026-12-26 · Separate widgets for dock and notch
+Goal: choose some widgets for the dock and others for the notch
+Decision: the notch has its own saved list (one for all profiles), edited with the same window (Dock | Notch switch) and right-click editor; its widgets stay loaded while hidden so they never open half-empty
+Shipped: add, right-click edit and remove widgets in the notch without touching the dock

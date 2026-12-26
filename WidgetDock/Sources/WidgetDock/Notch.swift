@@ -62,6 +62,13 @@ struct NotchView: View {
             if open { opened.transition(.opacity) } else { closed }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .overlay(alignment: .top) {
+            let shown = open && state.tab == .widgets
+            NotchWidgets(shown: shown)
+                .frame(width: Self.openSize.width - 28, height: Self.openSize.height - state.notch.height - 20)
+                .padding(.top, state.notch.height + 8)
+                .opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
+        }
         .background(.black)
         .clipShape(shape)
         .contentShape(shape)
@@ -100,7 +107,7 @@ struct NotchView: View {
                 case .shelf: ShelfTab()
                 case .clipboard: ClipboardTab()
                 case .timer: TimerTab()
-                case .widgets: WidgetsTab()
+                case .widgets: Color.clear // drawn by the overlay below, which stays loaded
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -231,6 +238,7 @@ final class NotchPanel: NSPanel {
         panel = p
         if let pinned {
             if let tab = NotchTab(rawValue: pinned) { state.tab = tab; state.open = true }
+            if pinned == "browser" { Browser.show(notch: true) }
             if pinned == "volume" { state.hud = .volume(0.62) }
             if pinned == "battery" { state.hud = .battery("Plugged in", 84) }
             if pinned == "running" { NotchTimer.shared.start(minutes: 5) }
@@ -251,6 +259,7 @@ final class NotchPanel: NSPanel {
         if !pressed { dragNumber = drag.changeCount }
         let draggingFile = pressed && drag.changeCount != dragNumber && drag.types?.contains(.fileURL) == true
         if !state.open && pressed && !draggingFile { return }
+        if state.open && ItemEditor.isOpen { return } // the pointer is in the editor, which hangs below the notch
 
         let width = state.closedWidth
         let closed = CGRect(x: notch.midX - width / 2, y: notch.minY, width: width, height: notch.height)

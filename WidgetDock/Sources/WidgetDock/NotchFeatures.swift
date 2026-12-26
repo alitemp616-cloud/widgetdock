@@ -2,7 +2,7 @@ import AppKit
 import EventKit
 import SwiftUI
 
-// What lives inside the open notch: timer, file shelf, clipboard history, calendar and a few of the bar's widgets.
+// What lives inside the open notch: timer, file shelf, clipboard history, calendar and its own widgets.
 
 // MARK: Timer
 
@@ -274,18 +274,25 @@ struct CalendarColumn: View {
 
 // MARK: Widgets
 
-/// Claude usage, stats and habits, using your settings from the bar's widgets when you have them.
-struct WidgetsTab: View {
+/// The notch's own widgets. It stays loaded while hidden, so opening the notch never shows half-loaded numbers.
+struct NotchWidgets: View {
+    let shown: Bool
     @ObservedObject var store = Store.shared
-    private func sized(_ item: Item, _ size: String) -> Item { var i = item; i.config["size"] = size; return i }
     var body: some View {
-        let all = store.profiles.flatMap(\.items)
-        let stats = all.first { $0.kind == .stats } ?? Item(kind: .stats, config: ["metrics": "cpu,ram,battery"])
+        let items = store.notchItems.filter { $0.kind.available }
         HStack(spacing: 8) {
-            ClaudeTile(item: sized(all.first { $0.kind == .claude } ?? Item(kind: .claude), "m"))
-            StatsTile(item: sized(stats, stats.list("metrics").count > 3 ? "s" : "m"))
-            if let habit = all.first(where: { $0.kind == .monthDots }) { HabitTile(item: sized(habit, "m")) }
-            else { Text("Add a Habit Tracker to your bar to see it here").font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(width: 110) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(items) { item in
+                        WidgetView(item: item).overlay { if shown { RightClickCatcher { ItemEditor.show(item.id, from: $0) } } }
+                    }
+                    if items.isEmpty { GlowButton(title: "Add widgets", symbol: "plus") { Browser.show(notch: true) } }
+                }
+                .padding(.vertical, 6)
+                .frame(minWidth: NotchView.openSize.width - 62) // centred until there are enough to scroll
+            }
+            IconButton(symbol: "plus", label: "Add widgets to the notch") { Browser.show(notch: true) }
         }
+        .help("Right-click a widget to edit it")
     }
 }

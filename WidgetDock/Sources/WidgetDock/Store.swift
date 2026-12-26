@@ -81,6 +81,10 @@ struct Profile: Codable, Identifiable, Equatable { var id = UUID(); var name: St
 
     @Published private(set) var profiles: [Profile]
     @Published var activeID: UUID { didSet { defaults.set(activeID.uuidString, forKey: "activeProfile") } }
+    /// The notch keeps its own widgets, separate from the bar's and the same whichever profile is active.
+    @Published private(set) var notchItems: [Item]
+    /// Which of the two the widget browser is adding to.
+    @Published var editingNotch = false
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -90,6 +94,8 @@ struct Profile: Codable, Identifiable, Equatable { var id = UUID(); var name: St
                                                    Item(kind: .stats, config: ["metrics": "cpu,ram,battery"]), Item(kind: .nowPlaying)])]
         let initial = (saved?.isEmpty == false) ? Self.migrated(saved!) : fresh
         profiles = initial
+        notchItems = defaults.data(forKey: "notch.v1").flatMap { try? JSONDecoder().decode([Item].self, from: $0) }
+            ?? [Item(kind: .claude), Item(kind: .stats, config: ["metrics": "cpu,ram,battery"])]
         let id = defaults.string(forKey: "activeProfile").flatMap(UUID.init)
         activeID = initial.contains { $0.id == id } ? id! : initial[0].id
     }
@@ -115,13 +121,21 @@ struct Profile: Codable, Identifiable, Equatable { var id = UUID(); var name: St
         f(&profiles[i]); save()
     }
 
-    func add(_ kind: WidgetKind) { editActive { $0.items.append(Item(kind: kind)) } }
-    func item(_ id: UUID) -> Item? { active.items.first { $0.id == id } }
+    private func saveNotch() { defaults.set(try? JSONEncoder().encode(notchItems), forKey: "notch.v1") }
+    /// Changes the list holding this widget, whether that is the notch or the bar.
+    private func edit(_ id: UUID, _ f: (inout [Item], Int) -> Void) {
+        if let i = notchItems.firstIndex(where: { $0.id == id }) { f(&notchItems, i); saveNotch() }
+        else { editActive { p in if let i = p.items.firstIndex(where: { $0.id == id }) { f(&p.items, i) } } }
+    }
+
+    func add(_ kind: WidgetKind, toNotch: Bool = false) {
+        if toNotch { notchItems.append(Item(kind: kind)); saveNotch() } else { editActive { $0.items.append(Item(kind: kind)) } }
+    }
+    func isInNotch(_ id: UUID) -> Bool { notchItems.contains { $0.id == id } }
+    func item(_ id: UUID) -> Item? { (active.items + notchItems).first { $0.id == id } }
     func setConfig(_ id: UUID, _ key: String, _ value: String?) {
-        editActive { p in
-            guard let i = p.items.firstIndex(where: { $0.id == id }), p.items[i].config[key] != value else { return }
-            p.items[i].config[key] = value
-        }
+        guard let it = item(id), it.config[key] != value else { return }
+        edit(id) { $0[$1].config[key] = value }
     }
     /// Habit tracker: mark or unmark a day ("yyyy-MM-dd"). Keeps the last 400 days.
     func toggleDay(_ id: UUID, _ day: String) {
@@ -130,14 +144,11 @@ struct Profile: Codable, Identifiable, Equatable { var id = UUID(); var name: St
         if !days.insert(day).inserted { days.remove(day) }
         setConfig(id, "done", days.sorted().suffix(400).joined(separator: ","))
     }
-    func remove(_ id: UUID) { editActive { $0.items.removeAll { $0.id == id } } }
-    func move(from: IndexSet, to: Int) { editActive { $0.items.move(fromOffsets: from, toOffset: to) } }
-    func move(_ id: UUID, by d: Int) {
-        editActive { p in
-            guard let i = p.items.firstIndex(where: { $0.id == id }), p.items.indices.contains(i + d) else { return }
-            p.items.swapAt(i, i + d)
-        }
+    func remove(_ id: UUID) { edit(id) { $0.remove(at: $1) } }
+    func move(from: IndexSet, to: Int, inNotch: Bool = false) {
+        if inNotch { notchItems.move(fromOffsets: from, toOffset: to); saveNotch() } else { editActive { $0.items.move(fromOffsets: from, toOffset: to) } }
     }
+    func move(_ id: UUID, by d: Int) { edit(id) { if $0.indices.contains($1 + d) { $0.swapAt($1, $1 + d) } } }
 
     func newProfile() {
         guard profiles.count < Self.maxProfiles else { return }
