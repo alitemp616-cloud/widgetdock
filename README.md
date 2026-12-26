@@ -26,7 +26,15 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 
 ## Notch
 
-On a MacBook with a notch, move the pointer to the notch and it opens into Now Playing; move away and it closes. Settings > General turns it off. Quit other notch apps (Notchy, Boring Notch and the like) or the two will draw over each other.
+On a MacBook with a notch, move the pointer to the notch and it opens; move away and it closes. Tabs along the top:
+
+- **Home:** Now Playing with its controls, and your next events (press Show events once to allow Calendar).
+- **File shelf:** drag files onto the notch to park them, drag them out later. The files stay where they are.
+- **Clipboard:** your last 20 copies; click one to copy it again. Kept in memory only, gone when the app quits, and copies that password managers mark private are skipped. Settings > General turns it off.
+- **Timer:** 1 to 45 minutes, with pause, add a minute and cancel.
+- **Widgets:** Claude usage, stats and your habit tracker.
+
+While closed, the notch widens to show music that is playing, a running timer, volume and brightness changes, and plugging in, unplugging or low battery. Settings > General turns the whole notch off. Quit other notch apps or the two will draw over each other.
 
 ## Editing widgets
 

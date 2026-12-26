@@ -153,6 +153,9 @@ private struct NPMessage: Decodable {
 }
 
 @MainActor final class NowPlayingModel: ObservableObject {
+    /// One helper process for the whole app: the bar's widget and the notch both use this.
+    static let shared = NowPlayingModel()
+    private var started = false
     @Published var track: Track?
     @Published var unavailable = false
     private var proc: Process?
@@ -161,6 +164,8 @@ private struct NPMessage: Decodable {
     private var artKey = "", art: NSImage?
 
     func start() {
+        guard !started else { return }
+        started = true
         launch()
         poll(self, every: 5) { if $0.proc?.isRunning != true { $0.launch() } } // restart if the helper died
     }
@@ -228,14 +233,14 @@ private struct NPMessage: Decodable {
 
 enum Battery {
     /// nil on Macs without a battery.
-    static func read() -> (percent: Int, charging: Bool)? {
+    static func read() -> (percent: Int, charging: Bool, plugged: Bool)? {
         guard let snap = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(snap)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         for ps in list {
             guard let d = IOPSGetPowerSourceDescription(snap, ps)?.takeUnretainedValue() as? [String: Any],
                   d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
                   let cap = d[kIOPSCurrentCapacityKey] as? Int else { continue }
-            return (cap, d[kIOPSIsChargingKey] as? Bool ?? false)
+            return (cap, d[kIOPSIsChargingKey] as? Bool ?? false, d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue)
         }
         return nil
     }

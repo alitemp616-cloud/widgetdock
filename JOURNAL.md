@@ -90,3 +90,9 @@ Goal: hovering the notch should expand it like Boring Notch; build the shell fir
 Decision: own code (Boring Notch is GPL, ours is MIT): a fixed panel above the menu bar that ignores the mouse while closed, pointer polled every 80 ms, Now Playing tile inside, on by default with a Settings toggle
 Stuck → solved: the hover test showed Notchy, already running, drawing its own notch underneath ours; only one notch app should run
 Shipped: the notch opens on hover and closes on leave, checked on the real notch (179 x 32 pt)
+
+## 2026-12-26 · Notch features
+Goal: file shelf, music beside the notch, volume/brightness, calendar, clipboard history, battery alerts, widgets, timer; remove the other notch app
+Decision: tabs inside the open notch, small wings when closed; clipboard history in memory only, skipping private copies; calendar asks only on a button press; Notchy moved to the Trash
+Stuck → solved: moving the real pointer to test fought with Ali using the Mac; added `--notch <tab|volume|battery|running>` to hold a state and screenshot just that window
+Shipped: all eight features; tab and timer buttons and the volume message checked, file drag and calendar permission not yet tried

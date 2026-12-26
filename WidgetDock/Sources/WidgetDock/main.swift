@@ -12,6 +12,30 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(!notchShouldOpen(mouse: CGPoint(x: 560, y: 940), notch: n, expanded: big, open: false), "beside the notch stays closed")
     precondition(notchShouldOpen(mouse: CGPoint(x: 560, y: 870), notch: n, expanded: big, open: true), "stays open over the panel")
     precondition(!notchShouldOpen(mouse: CGPoint(x: 735, y: 800), notch: n, expanded: big, open: true), "leaving closes it")
+    precondition(countdown(0) == "0:00" && countdown(64.2) == "1:05" && countdown(3600) == "1:00:00", "countdown rounds up")
+    precondition(closedNotchWidth(179, hud: false, timer: false, music: false) == 179 && closedNotchWidth(179, hud: true, timer: true, music: true) == 375 && closedNotchWidth(179, hud: false, timer: true, music: true) == 307, "message beats timer beats music")
+    precondition(batteryAlert(was: (50, false), now: (50, true)) == "Plugged in" && batteryAlert(was: (21, false), now: (20, false)) == "Low battery" && batteryAlert(was: (20, false), now: (19, false)) == nil && batteryAlert(was: (21, true), now: (20, true)) == nil, "battery alerts fire once, on change")
+    MainActor.assumeIsolated {
+        let t = NotchTimer(), t0 = Date(timeIntervalSince1970: 0)
+        t.start(minutes: 1, at: t0); precondition(t.active && t.remaining(at: t0.addingTimeInterval(20)) == 40)
+        t.togglePause(at: t0.addingTimeInterval(20)); precondition(t.remaining(at: t0.addingTimeInterval(500)) == 40 && !t.finish(at: t0.addingTimeInterval(500)), "paused timers hold still")
+        t.togglePause(at: t0.addingTimeInterval(500)); t.addMinute(); precondition(!t.finish(at: t0.addingTimeInterval(599)) && t.finish(at: t0.addingTimeInterval(600)) && !t.finish(at: t0.addingTimeInterval(601)) && !t.active, "finishes once")
+
+        let board = NSPasteboard(name: .init("widgetdock.selftest")), clips = Clipboard(board: board)
+        @MainActor func put(_ s: String, type: NSPasteboard.PasteboardType? = nil) { board.clearContents(); board.setString(s, forType: .string); if let type { board.addTypes([type], owner: nil); board.setString("", forType: type) }; clips.record() }
+        put("first"); put("second"); put("first")
+        precondition(clips.clips.map(\.label) == ["first", "second"], "a repeat moves to the top instead of piling up")
+        put("hunter2", type: .init("org.nspasteboard.ConcealedType")); precondition(!clips.clips.contains { $0.label == "hunter2" }, "passwords are never kept")
+        clips.copy(clips.clips[1]); precondition(board.string(forType: .string) == "second" && clips.clips.first?.label == "second", "an old copy comes back")
+        for i in 0..<30 { put("n\(i)") }; precondition(clips.clips.count == Clipboard.limit)
+        board.releaseGlobally()
+
+        let sd = UserDefaults(suiteName: "widgetdock.selftest.shelf")!; sd.removePersistentDomain(forName: "widgetdock.selftest.shelf")
+        let shelf = Shelf(defaults: sd), app = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        shelf.add([app, app, URL(string: "https://example.com")!]); precondition(shelf.files == [app] && Shelf(defaults: sd).files == [app], "shelf keeps files once, and remembers them")
+        shelf.clear(); precondition(Shelf(defaults: sd).files.isEmpty)
+        sd.removePersistentDomain(forName: "widgetdock.selftest.shelf")
+    }
     precondition(dockCollides(dock: CGRect(x: 200, y: 10, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "shown Dock overlaps the bar")
     precondition(!dockCollides(dock: CGRect(x: 200, y: -69, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "hidden Dock is below the screen")
     precondition(barCoversText(field: CGRect(x: 0, y: 0, width: 400, height: 30), caret: nil, bar: CGRect(x: 100, y: 20, width: 50, height: 50)), "address bar under the bar")
@@ -162,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in
             self.notch = NotchController()
-            Settings.shared.$notch.sink { [weak self] on in self?.notch.apply(enabled: on) }.store(in: &self.bag)
+            Publishers.CombineLatest(Settings.shared.$notch, Settings.shared.$clipboardHistory).sink { [weak self] on, history in self?.notch.apply(enabled: on, history: history) }.store(in: &self.bag)
             self.fade = TextFade(panel: self.panel)
             self.dockSwap = DockSwap(panel: self.panel)
             Settings.shared.$avoidDock.sink { [weak self] on in self?.dockSwap.apply(enabled: on) }.store(in: &self.bag)

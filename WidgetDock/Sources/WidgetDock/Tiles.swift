@@ -494,7 +494,7 @@ struct ClaudeTile: View {
 
 struct NowPlayingTile: View {
     let size: WidgetSize
-    @StateObject private var model = NowPlayingModel()
+    @ObservedObject private var model = NowPlayingModel.shared
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             HStack(spacing: 8) {

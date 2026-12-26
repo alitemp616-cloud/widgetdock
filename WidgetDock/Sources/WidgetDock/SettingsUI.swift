@@ -123,8 +123,11 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
-        row("Notch", hint: "Move the pointer to the notch and it opens into Now Playing. Only on screens with a notch.") {
+        row("Notch", hint: "Move the pointer to the notch to open it: music and calendar, file shelf, clipboard history, timer and widgets. Only on screens with a notch.") {
             ThemedToggle(label: "Notch", isOn: $settings.notch)
+        }
+        row("Clipboard history", hint: "The notch remembers your last 20 copies, in memory only. Passwords marked private are never kept. Turning this off forgets them.") {
+            ThemedToggle(label: "Clipboard history", isOn: $settings.clipboardHistory)
         }
         row("Swap with the Dock", hint: "When your Dock is set to hide, the bar slides down while the Dock is showing and comes back when it hides. Needs Accessibility permission, like the fade below.") {
             ThemedToggle(label: "Swap with the Dock", isOn: $settings.avoidDock)
