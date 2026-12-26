@@ -166,6 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let popover = NSPopover()
     var bag = Set<AnyCancellable>()
 
+    /// Clicking the app's icon in the macOS Dock (or opening it again) shows the Widgets window; there is nothing else to bring forward.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { Browser.show(); return false }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         host = ClickThroughHost(rootView: BarView())
         host.sizingOptions = [.intrinsicContentSize] // no window min/max constraints; the panel is sized in fit()

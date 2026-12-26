@@ -106,3 +106,8 @@ Shipped: add, right-click edit and remove widgets in the notch without touching 
 Goal: tuck profiles away and make the widget window about dock versus notch
 Decision: profiles moved to a Profiles page in Settings; the widget window's sidebar is now Dock and Notch, replacing the small switch
 Shipped: add, rename, pick and delete profiles from Settings; menu item renamed to Widgets
+
+## 2026-12-26 · Pinned to the macOS Dock
+Goal: keep WidgetDock in the macOS Dock
+Decision: added it to the Dock's pinned apps; opening the app while it runs now shows the Widgets window, so the icon does something
+Shipped: WidgetDock is in the Dock

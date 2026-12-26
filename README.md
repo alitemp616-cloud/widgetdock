@@ -24,6 +24,8 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 - Drag the bar anywhere; it snaps to the middle and the bottom when close (Settings > General).
 - Shortcuts: ⌃⌥⌘D hide/show, ⌃⌥⌘1 to ⌃⌥⌘8 switch profile.
 
+If you keep WidgetDock in the macOS Dock, clicking its icon opens the Widgets window.
+
 ## Notch
 
 On a MacBook with a notch, move the pointer to the notch and it opens; move away and it closes. Tabs along the top:
