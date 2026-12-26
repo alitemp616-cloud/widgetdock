@@ -24,6 +24,10 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 - Drag the bar anywhere; it snaps to the middle and the bottom when close (Settings > General).
 - Shortcuts: ⌃⌥⌘D hide/show, ⌃⌥⌘1 to ⌃⌥⌘8 switch profile.
 
+## Notch
+
+On a MacBook with a notch, move the pointer to the notch and it opens into Now Playing; move away and it closes. Settings > General turns it off. Quit other notch apps (Notchy, Boring Notch and the like) or the two will draw over each other.
+
 ## Editing widgets
 
 Right-click (or control-click) any widget on the bar to edit it.

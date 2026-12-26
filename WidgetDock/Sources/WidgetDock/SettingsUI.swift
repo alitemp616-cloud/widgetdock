@@ -123,6 +123,9 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
+        row("Notch", hint: "Move the pointer to the notch and it opens into Now Playing. Only on screens with a notch.") {
+            ThemedToggle(label: "Notch", isOn: $settings.notch)
+        }
         row("Swap with the Dock", hint: "When your Dock is set to hide, the bar slides down while the Dock is showing and comes back when it hides. Needs Accessibility permission, like the fade below.") {
             ThemedToggle(label: "Swap with the Dock", isOn: $settings.avoidDock)
         }

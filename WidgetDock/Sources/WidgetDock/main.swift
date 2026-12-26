@@ -4,6 +4,14 @@ import SwiftUI
 
 // `WidgetDock --selftest` checks the pure parsing, settings and profile logic, then exits.
 if CommandLine.arguments.contains("--selftest") {
+    let n = notchRect(screen: CGRect(x: 0, y: 0, width: 1470, height: 956), top: 32, left: 646, right: 645)!
+    precondition(n == CGRect(x: 646, y: 924, width: 179, height: 32), "notch sits between the two menu bar areas")
+    precondition(notchRect(screen: CGRect(x: 0, y: 0, width: 1920, height: 1080), top: 0, left: 0, right: 0) == nil, "no notch on an external display")
+    let big = CGRect(x: 535, y: 848, width: 400, height: 108)
+    precondition(notchShouldOpen(mouse: CGPoint(x: 735, y: 956), notch: n, expanded: big, open: false), "pointer pushed to the very top opens it")
+    precondition(!notchShouldOpen(mouse: CGPoint(x: 560, y: 940), notch: n, expanded: big, open: false), "beside the notch stays closed")
+    precondition(notchShouldOpen(mouse: CGPoint(x: 560, y: 870), notch: n, expanded: big, open: true), "stays open over the panel")
+    precondition(!notchShouldOpen(mouse: CGPoint(x: 735, y: 800), notch: n, expanded: big, open: true), "leaving closes it")
     precondition(dockCollides(dock: CGRect(x: 200, y: 10, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "shown Dock overlaps the bar")
     precondition(!dockCollides(dock: CGRect(x: 200, y: -69, width: 1000, height: 69), bar: CGRect(x: 400, y: 0, width: 600, height: 96)), "hidden Dock is below the screen")
     precondition(barCoversText(field: CGRect(x: 0, y: 0, width: 400, height: 30), caret: nil, bar: CGRect(x: 100, y: 20, width: 50, height: 50)), "address bar under the bar")
@@ -109,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     var fade: TextFade!
     var dockSwap: DockSwap!
+    var notch: NotchController!
 
     /// Menu-bar version of the app icon: a pill with three tiles, as a template image so macOS tints it.
     static func menuBarGlyph() -> NSImage {
@@ -152,6 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         nc.addObserver(forName: .resetBarPosition, object: nil, queue: .main) { [weak self] _ in self?.resetPosition(onlyIfUnsaved: false) }
 
         Task { @MainActor in
+            self.notch = NotchController()
+            Settings.shared.$notch.sink { [weak self] on in self?.notch.apply(enabled: on) }.store(in: &self.bag)
             self.fade = TextFade(panel: self.panel)
             self.dockSwap = DockSwap(panel: self.panel)
             Settings.shared.$avoidDock.sink { [weak self] on in self?.dockSwap.apply(enabled: on) }.store(in: &self.bag)

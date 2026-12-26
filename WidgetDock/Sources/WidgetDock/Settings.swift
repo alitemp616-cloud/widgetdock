@@ -42,6 +42,7 @@ enum Preset: String, CaseIterable, Identifiable {
     @Published var units: Units { didSet { d.set(units.rawValue, forKey: "units") } }
     @Published private(set) var pinnedApps: [String] { didSet { d.set(pinnedApps, forKey: "pinnedApps") } }
     @Published var snap: Bool { didSet { d.set(snap, forKey: "snap") } }
+    @Published var notch: Bool { didSet { d.set(notch, forKey: "notch") } }
     @Published var avoidDock: Bool { didSet { d.set(avoidDock, forKey: "avoidDock") } }
     @Published var fadeOverText: Bool { didSet { d.set(fadeOverText, forKey: "fadeOverText") } }
     @Published var hideShortcut: Bool { didSet { d.set(hideShortcut, forKey: "hideShortcut") } }
@@ -61,6 +62,7 @@ enum Preset: String, CaseIterable, Identifiable {
         let pins = defaults.stringArray(forKey: "pinnedApps") ?? []
         pinnedApps = Array((pins.isEmpty ? Self.defaultPins : pins).prefix(Self.maxPins))
         snap = flag("snap", true)
+        notch = flag("notch", true)
         avoidDock = flag("avoidDock", true)
         fadeOverText = flag("fadeOverText", true)
         hideShortcut = flag("hideShortcut", true)

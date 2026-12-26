@@ -84,3 +84,9 @@ Goal: Apple-style sizes: small is a square block, medium wider, now playing the 
 Decision: one `size` key in each widget's config, each kind lists the sizes it supports and keeps today's look as the default (apps: by app count); sizes are tile widths at the same 56pt height, so the bar stays one row; picked with an S/M/L/XL control at the top of the right-click editor
 Stuck → solved: nothing broke; checked every kind at every size on screen, and the selftest covers defaults and unsupported sizes falling back
 Shipped: sizes for Clock, Weather, Apps, Stats, Claude Usage, Now Playing, Habit, Day Progress, Volume, Brightness
+
+## 2026-12-26 · Notch, first version
+Goal: hovering the notch should expand it like Boring Notch; build the shell first, add features later
+Decision: own code (Boring Notch is GPL, ours is MIT): a fixed panel above the menu bar that ignores the mouse while closed, pointer polled every 80 ms, Now Playing tile inside, on by default with a Settings toggle
+Stuck → solved: the hover test showed Notchy, already running, drawing its own notch underneath ours; only one notch app should run
+Shipped: the notch opens on hover and closes on leave, checked on the real notch (179 x 32 pt)
