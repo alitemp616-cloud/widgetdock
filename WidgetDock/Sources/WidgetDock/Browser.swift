@@ -2,9 +2,9 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// Widget browser + profile manager window.
+/// Widget browser window: what goes on the dock and what goes in the notch.
 enum Browser {
-    @MainActor static func show(notch: Bool = false) { Store.shared.editingNotch = notch; Windows.show("browser", title: "WidgetDock: Widgets & Profiles", size: NSSize(width: 760, height: 540), BrowserView()) }
+    @MainActor static func show(notch: Bool = false) { Store.shared.editingNotch = notch; Windows.show("browser", title: "WidgetDock: Widgets", size: NSSize(width: 760, height: 540), BrowserView()) }
 }
 
 struct BrowserView: View {
@@ -15,7 +15,7 @@ struct BrowserView: View {
         ZStack {
             ThemeBackground()
             HStack(spacing: 0) {
-                sidebar.frame(width: 210).background(Color.black.opacity(0.18))
+                sidebar.frame(width: 190).background(Color.black.opacity(0.18))
                 main
             }
         }
@@ -25,26 +25,18 @@ struct BrowserView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Profiles").font(.system(size: 22, weight: .heavy)).padding(.bottom, 6)
-            ForEach(store.profiles) { p in
-                SidebarButton(title: p.name, symbol: nil, on: p.id == store.activeID) { store.activeID = p.id }
-            }
-            GlowButton(title: "New Profile", symbol: "plus") { store.newProfile() }.disabled(store.profiles.count >= Store.maxProfiles).padding(.top, 6)
+            Text("Widgets").font(.system(size: 22, weight: .heavy)).padding(.bottom, 6)
+            SidebarButton(title: "Dock", symbol: "dock.rectangle", on: !store.editingNotch) { store.editingNotch = false }
+            SidebarButton(title: "Notch", symbol: "rectangle.topthird.inset.filled", on: store.editingNotch) { store.editingNotch = true }
             Spacer()
-            Text("Name").font(.caption).foregroundStyle(.secondary)
-            ThemedField(placeholder: "Name", text: Binding(get: { store.active.name }, set: { store.rename(store.activeID, $0) }))
-            GlowButton(title: "Delete Profile", symbol: "trash", destructive: true) { store.delete(store.activeID) }.disabled(store.profiles.count < 2)
         }
         .padding(.horizontal, 14).padding(.top, 44).padding(.bottom, 14)
     }
 
     private var main: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(store.editingNotch ? "In the notch" : "On the dock · \(store.active.name)").font(.system(size: 15, weight: .bold))
-                Spacer()
-                Segmented(options: [(false, "Dock"), (true, "Notch")], selection: $store.editingNotch).frame(width: 180)
-            }
+            // The profile is only worth naming once there is more than one (they are managed in Settings).
+            Text(store.editingNotch ? "In the notch" : store.profiles.count > 1 ? "On the dock · \(store.active.name)" : "On the dock").font(.system(size: 15, weight: .bold))
             if items.isEmpty {
                 Text("Nothing here yet. Click a widget below to add it.").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
@@ -110,7 +102,7 @@ struct MenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            row("Widgets & Profiles…", "square.grid.2x2") { close(); Browser.show() }
+            row("Widgets…", "square.grid.2x2") { close(); Browser.show() }
             row("Settings…", "gearshape") { close(); Windows.show("settings", title: "WidgetDock Settings", size: NSSize(width: 680, height: 480), SettingsView()) }
             row("Reset Position", "arrow.counterclockwise") { close(); reset() }
             HStack {

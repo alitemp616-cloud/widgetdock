@@ -53,16 +53,16 @@ struct Segmented<T: Hashable>: View {
 }
 
 enum Pane: String, CaseIterable, Identifiable {
-    case general = "General", appearance = "Appearance", shortcuts = "Shortcuts"
+    case general = "General", appearance = "Appearance", shortcuts = "Shortcuts", profiles = "Profiles"
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .general: "gearshape"; case .appearance: "paintbrush"; case .shortcuts: "command" }
+        switch self { case .general: "gearshape"; case .appearance: "paintbrush"; case .shortcuts: "command"; case .profiles: "square.stack" }
     }
 }
 
 struct SettingsView: View {
     @ObservedObject var settings = Settings.shared
-    @State private var pane = CommandLine.arguments.contains("--appearance") ? Pane.appearance : .general // test flag
+    @State private var pane = UserDefaults.standard.string(forKey: "pane").flatMap(Pane.init) ?? .general // testing: -pane Profiles
 
     var body: some View {
         ZStack {
@@ -86,6 +86,7 @@ struct SettingsView: View {
                         case .general: GeneralPane()
                         case .appearance: AppearancePane()
                         case .shortcuts: ShortcutsPane()
+                        case .profiles: ProfilesPane()
                         }
                     }
                     .padding(.horizontal, 22).padding(.top, 40).padding(.bottom, 22).frame(maxWidth: .infinity, alignment: .leading)
@@ -123,7 +124,7 @@ struct GeneralPane: View {
         row("Snap when dragging", hint: "The bar sticks to the horizontal middle and the bottom edge when you drag it close.") {
             ThemedToggle(label: "Snap when dragging", isOn: $settings.snap)
         }
-        row("Notch", hint: "Move the pointer to the notch to open it: music and calendar, file shelf, clipboard history, timer and its own widgets (add them in Widgets & Profiles). Only on screens with a notch.") {
+        row("Notch", hint: "Move the pointer to the notch to open it: music and calendar, file shelf, clipboard history, timer and its own widgets (add them in Widgets, under Notch). Only on screens with a notch.") {
             ThemedToggle(label: "Notch", isOn: $settings.notch)
         }
         row("Clipboard history", hint: "The notch remembers your last 20 copies, in memory only. Passwords marked private are never kept. Turning this off forgets them.") {
@@ -215,5 +216,27 @@ struct ShortcutsPane: View {
         }
         Text("Shortcuts are fixed for now. If another app already uses one, turn that one off here.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+struct ProfilesPane: View {
+    @ObservedObject var store = Store.shared
+    var body: some View {
+        Text("A profile is a separate set of dock widgets. With more than one, tabs appear above the dock. The notch stays the same in every profile.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        ForEach(store.profiles) { p in
+            let on = p.id == store.activeID
+            HStack(spacing: 10) {
+                Button { store.activeID = p.id } label: {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 18))
+                        .foregroundStyle(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.secondary)).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Use \(p.name)").accessibilityAddTraits(on ? .isSelected : [])
+                ThemedField(placeholder: "Name", text: Binding(get: { p.name }, set: { store.rename(p.id, $0) }))
+                IconButton(symbol: "trash", label: "Delete \(p.name)") { store.delete(p.id) }.disabled(store.profiles.count < 2)
+            }
+            .padding(10).card()
+        }
+        GlowButton(title: "New Profile", symbol: "plus") { store.newProfile() }.disabled(store.profiles.count >= Store.maxProfiles)
     }
 }

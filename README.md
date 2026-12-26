@@ -20,7 +20,7 @@ The app is not notarized (that needs the paid Apple Developer Program), so macOS
 
 ## Use
 
-- Menu bar icon: Widgets & Profiles, Settings, Reset Position, Launch at Login, Quit.
+- Menu bar icon: Widgets, Settings, Reset Position, Launch at Login, Quit.
 - Drag the bar anywhere; it snaps to the middle and the bottom when close (Settings > General).
 - Shortcuts: ⌃⌥⌘D hide/show, ⌃⌥⌘1 to ⌃⌥⌘8 switch profile.
 
@@ -32,7 +32,7 @@ On a MacBook with a notch, move the pointer to the notch and it opens; move away
 - **File shelf:** drag files onto the notch to park them, drag them out later. The files stay where they are.
 - **Clipboard:** your last 20 copies; click one to copy it again. Kept in memory only, gone when the app quits, and copies that password managers mark private are skipped. Settings > General turns it off.
 - **Timer:** 1 to 45 minutes, with pause, add a minute and cancel.
-- **Widgets:** the notch's own widgets, separate from the bar's. Press + there, or pick Notch at the top of Widgets & Profiles, to add any widget. Right-click one to change its size or settings, or remove it.
+- **Widgets:** the notch's own widgets, separate from the bar's. Press + there, or pick Notch in the Widgets window, to add any widget. Right-click one to change its size or settings, or remove it.
 
 While closed, the notch widens to show music that is playing, a running timer, volume and brightness changes, and plugging in, unplugging or low battery. Settings > General turns the whole notch off. Quit other notch apps or the two will draw over each other.
 

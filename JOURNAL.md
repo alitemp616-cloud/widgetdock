@@ -101,3 +101,8 @@ Shipped: all eight features; tab and timer buttons and the volume message checke
 Goal: choose some widgets for the dock and others for the notch
 Decision: the notch has its own saved list (one for all profiles), edited with the same window (Dock | Notch switch) and right-click editor; its widgets stay loaded while hidden so they never open half-empty
 Shipped: add, right-click edit and remove widgets in the notch without touching the dock
+
+## 2026-12-26 · Dock and Notch in the sidebar, profiles in Settings
+Goal: tuck profiles away and make the widget window about dock versus notch
+Decision: profiles moved to a Profiles page in Settings; the widget window's sidebar is now Dock and Notch, replacing the small switch
+Shipped: add, rename, pick and delete profiles from Settings; menu item renamed to Widgets
